@@ -16,6 +16,9 @@ from .models import (
 )
 from .paths import GdiaPaths
 from .processes import any_process_named
+from .policy import PolicyEngine
+from .integration_protocol import ProtocolError
+from pathlib import Path
 
 
 class GdiaController:
@@ -27,6 +30,8 @@ class GdiaController:
         characters: CharacterRepository | None = None,
         process_checker: Callable[[str], bool] | None = None,
         integration: IntegrationService | None = None,
+        policy: PolicyEngine | None = None,
+        proposal_source: Callable[[], dict] | None = None,
     ):
         self.paths = paths or GdiaPaths.discover()
         self.inventory = inventory or InventoryRepository(self.paths.database)
@@ -36,6 +41,9 @@ class GdiaController:
         # No game/hook build has qualified native telemetry yet. Empty allowlists fail closed.
         self.integration = integration or IntegrationService(
             PrivateFileTransport(self.paths.bridge_root / "integration-v2"), set(), set())
+        self.policy = policy or PolicyEngine(Path(__file__).resolve().parents[1] / "policy/pet-cabalist.json")
+        # Only a qualified snapshot/enrichment provider may be attached later.
+        self._proposal_source = proposal_source
 
     def status(self) -> PluginStatus:
         installed = (self.paths.item_assistant_dir / "IAGrim.exe").is_file()
@@ -101,6 +109,11 @@ class GdiaController:
 
     def integration_resync(self, domain: str) -> dict:
         return self.integration.resync(domain)
+
+    def policy_proposal(self) -> dict:
+        if self._proposal_source is None:
+            raise ProtocolError("not_ready")
+        return self.policy.propose(self._proposal_source())
 
 
 __all__ = ["GdiaController", "InventoryError"]

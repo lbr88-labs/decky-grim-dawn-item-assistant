@@ -35,3 +35,5 @@ class LivePluginTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await plugin.subscribe_live_domain("context"))["ok"])
                 self.assertEqual(await plugin.poll_live_events(), {"ok": True, "result": []})
                 self.assertTrue((await plugin.resync_live_domain("context"))["ok"])
+                self.assertEqual(await plugin.get_inventory_guidance(),
+                                 {"ok": False, "error": {"code": "not_ready"}})

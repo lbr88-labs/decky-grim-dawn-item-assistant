@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -77,6 +78,21 @@ class ReleaseFileTests(unittest.TestCase):
         update = source.index("setFilters((current)", capture)
         self.assertLess(capture, update)
         self.assertNotIn("query: event.currentTarget.value", source)
+
+    def test_packaged_controller_and_policy_import_without_source_checkout(self) -> None:
+        archive = ROOT / "dist-release/decky-grim-dawn-item-assistant.zip"
+        if not archive.is_file():
+            self.skipTest("Run the frontend build and package script first")
+        with tempfile.TemporaryDirectory() as temporary:
+            with zipfile.ZipFile(archive) as package:
+                package.extractall(temporary)
+            runtime = Path(temporary) / "decky-grim-dawn-item-assistant"
+            result = subprocess.run(["python3", "-I", "-c",
+                "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+                "from backend.controller import GdiaController; from backend.policy import PolicyEngine; "
+                "assert PolicyEngine(Path(sys.argv[1]) / 'policy/pet-cabalist.json')._load()[0]['profile'] == 'pet_cabalist'",
+                str(runtime)], cwd=temporary, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_item_details_use_a_gamepad_cancel_aware_modal(self) -> None:
         source = (ROOT / "src/index.tsx").read_text(encoding="utf-8")

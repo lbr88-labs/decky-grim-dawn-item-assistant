@@ -132,3 +132,6 @@ class Plugin:
 
     async def resync_live_domain(self, domain):
         return await self._integration_read(self._controller.integration_resync, domain)
+
+    async def get_inventory_guidance(self):
+        return await self._integration_read(self._controller.policy_proposal)
