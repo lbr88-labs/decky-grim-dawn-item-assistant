@@ -3,7 +3,8 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 upstream_root="${1:-}"
-expected_commit="b6f4e6f0fbb8f9b43d92af2f1380ef2a6f8eb1cb"
+metadata_file="${repo_root}/bridge/upstream.json"
+expected_commit="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sourceCommit"])' "${metadata_file}")"
 
 if [[ -z "${upstream_root}" ]] || ! git -C "${upstream_root}" rev-parse --git-dir >/dev/null 2>&1; then
     echo "Usage: $0 /path/to/iagd" >&2

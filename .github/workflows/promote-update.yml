@@ -1,0 +1,108 @@
+name: Promote Item Assistant update
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: marius00/iagd
+          ref: ${{ inputs.release_tag }}
+          path: upstream/iagd
+      - name: Build exact pinned bridge and run regression tests
+        shell: pwsh
+        run: |
+          python -m unittest discover -v
+          bash scripts/apply-item-assistant-bridge.sh upstream/iagd
+          dotnet build upstream/iagd/IAGrim-core.sln -c Release --nologo
+          scripts/verify-bridge-build.ps1 upstream/iagd
+          New-Item -ItemType Directory candidate
+          Copy-Item upstream/iagd/IAGrim/bin/Release/net10.0-windows/win-x64/IAGrim.dll candidate/IAGrim.dll
+          $metadata = Get-Content bridge/upstream.json | ConvertFrom-Json
+          $patchedHash = (Get-FileHash candidate/IAGrim.dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          [ordered]@{
+            bridgeVersion = 1
+            pluginVersion = "0.3.3"
+            itemAssistantVersion = $metadata.itemAssistantVersion
+            sourceCommit = $metadata.sourceCommit
+            originalDllSha256 = $metadata.originalDllSha256
+            patchedDllSha256 = $patchedHash
+          } | ConvertTo-Json | Set-Content -Encoding utf8 candidate/bridge-manifest.json
+          Compress-Archive candidate/IAGrim.dll,candidate/bridge-manifest.json candidate/iagd-decky-bridge.zip
+          Invoke-WebRequest $metadata.installerUrl -OutFile candidate/GDItemAssistant.exe
+          if ((Get-FileHash candidate/GDItemAssistant.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $metadata.installerSha256) { throw "Installer hash mismatch" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: update-candidate
+          path: candidate/*
+
+  deck-compatibility:
+    needs: build-and-test
+    runs-on: [self-hosted, linux, steam-deck]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: lbr88/grim-dawn-item-assistant-steam-deck
+          path: integration
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: update-candidate
+          path: candidate
+      - name: Protected Steam and rollback smoke test
+        run: |
+          set -euo pipefail
+          test -n "${STEAM_COMPAT_CLIENT_INSTALL_PATH:-}"
+          python3 -m unittest discover -v
+          test -x scripts/verify-deck-candidate.sh
+          scripts/verify-deck-candidate.sh "${{ inputs.release_tag }}" candidate integration
+
+  publish-release:
+    needs: deck-compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: update-candidate
+          path: candidate
+      - name: Build canonical update manifest
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          UPDATE_SEQUENCE: ${{ github.run_number }}
+        run: |
+          update_tag="gdia-update-${RELEASE_TAG}-${UPDATE_SEQUENCE}"
+          python3 scripts/build-update-manifest.py bridge/upstream.json update-manifest.json \
+            candidate/GDItemAssistant.exe candidate/iagd-decky-bridge.zip \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${update_tag}/GDItemAssistant.exe" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${update_tag}/iagd-decky-bridge.zip" \
+            "$update_tag" "$UPDATE_SEQUENCE"
+          printf '%s' "$update_tag" > update-tag.txt
+      - name: Publish tested immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          update_tag="$(cat update-tag.txt)"
+          if gh release view "$update_tag" >/dev/null 2>&1; then
+            echo "Refusing to replace immutable release $update_tag" >&2
+            exit 1
+          fi
+          gh release create "$update_tag" candidate/GDItemAssistant.exe \
+            candidate/iagd-decky-bridge.zip update-manifest.json \
+            --draft --title "$update_tag" --notes "Tested Item Assistant and matching Decky bridge"
+          gh release edit "$update_tag" --draft=false

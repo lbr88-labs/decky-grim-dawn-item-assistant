@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$dll = Join-Path $UpstreamRoot "IAGrim/bin/Release/net10.0-windows/IAGrim.dll"
+$dll = Join-Path $UpstreamRoot "IAGrim/bin/Release/net10.0-windows/win-x64/IAGrim.dll"
 if (-not (Test-Path $dll)) {
     throw "Missing patched IAGrim.dll"
 }

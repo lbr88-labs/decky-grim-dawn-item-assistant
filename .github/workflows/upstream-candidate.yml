@@ -1,0 +1,27 @@
+name: Detect Item Assistant candidate
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Compare official release with pinned bridge/upstream.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pinned="$(python3 -c 'import json; print(json.load(open("bridge/upstream.json"))["itemAssistantVersion"])')"
+          latest="$(gh api repos/marius00/iagd/releases/latest --jq .tag_name)"
+          if [[ "$latest" != "$pinned" ]]; then
+            gh issue create --title "Item Assistant candidate: $latest" \
+              --body "Upstream release $latest differs from pinned $pinned. Resolve its exact commit and installer hash, then dispatch Promote Item Assistant update."
+          fi

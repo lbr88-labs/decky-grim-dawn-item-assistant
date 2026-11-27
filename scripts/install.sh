@@ -8,6 +8,7 @@ plugin_name="decky-grim-dawn-item-assistant"
 plugin_target="${plugin_parent}/${plugin_name}"
 iagd_dir="${GDIA_IAGD_DIR:-/home/deck/.local/share/Steam/steamapps/compatdata/219990/pfx/drive_c/Program Files/IAGD}"
 temporary_root="$(mktemp -d /tmp/gdia-decky-install.XXXXXX)"
+update_lock="${GDIA_UPDATE_LOCK:-${XDG_DATA_HOME:-$HOME/.local/share}/gdia-steam-deck/update/update.lock}"
 
 cleanup() {
     rm -rf -- "${temporary_root}"
@@ -26,13 +27,17 @@ if [[ "${HOME:-}" != "/home/deck" && -z "${GDIA_TEST_MODE:-}" ]]; then
     fail "This installer supports the deck user on SteamOS."
 fi
 
-required_commands=(python3 sha256sum)
+required_commands=(python3 sha256sum flock)
 if [[ -z "${GDIA_TEST_MODE:-}" ]]; then
     required_commands+=(curl sudo)
 fi
 for command in "${required_commands[@]}"; do
     command -v "${command}" >/dev/null || fail "Missing required command: ${command}"
 done
+
+mkdir -p "$(dirname -- "${update_lock}")"
+exec 9>"${update_lock}"
+flock -n 9 || fail "Another Item Assistant update is already in progress."
 
 processes_running=false
 if [[ -n "${GDIA_TEST_PROCESSES_RUNNING:-}" ]] || \
@@ -113,7 +118,7 @@ import sys
 
 with open(sys.argv[1], encoding="utf-8") as handle:
     manifest = json.load(handle)
-if manifest.get("bridgeVersion") != 1 or manifest.get("itemAssistantVersion") != "1.5.9700.13021":
+if manifest.get("bridgeVersion") != 1 or manifest.get("itemAssistantVersion") != "1.5.9816.11710":
     raise SystemExit("Unsupported bridge manifest")
 for key in ("originalDllSha256", "patchedDllSha256"):
     value = manifest.get(key, "")
@@ -153,7 +158,7 @@ import sys
 
 with open(sys.argv[1], encoding="utf-8") as handle:
     manifest = json.load(handle)
-if manifest.get("bridgeVersion") != 1 or manifest.get("itemAssistantVersion") != "1.5.9700.13021":
+if manifest.get("bridgeVersion") != 1 or manifest.get("itemAssistantVersion") != "1.5.9816.11710":
     raise SystemExit(1)
 for key in ("originalDllSha256", "patchedDllSha256"):
     value = manifest.get(key, "")

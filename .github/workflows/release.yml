@@ -42,10 +42,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Read pinned Item Assistant metadata
+        id: upstream
+        shell: pwsh
+        run: |
+          $metadata = Get-Content bridge/upstream.json | ConvertFrom-Json
+          "source_commit=$($metadata.sourceCommit)" >> $env:GITHUB_OUTPUT
+          "item_assistant_version=$($metadata.itemAssistantVersion)" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: marius00/iagd
-          ref: b6f4e6f0fbb8f9b43d92af2f1380ef2a6f8eb1cb
+          ref: ${{ steps.upstream.outputs.source_commit }}
           path: upstream/iagd
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
@@ -65,19 +72,20 @@ jobs:
       - name: Package bridge
         shell: pwsh
         run: |
-          $dll = "upstream/iagd/IAGrim/bin/Release/net10.0-windows/IAGrim.dll"
+          $dll = "upstream/iagd/IAGrim/bin/Release/net10.0-windows/win-x64/IAGrim.dll"
           if (-not (Test-Path $dll)) { throw "Missing patched IAGrim.dll" }
           $patchedHash = (Get-FileHash -Algorithm SHA256 $dll).Hash.ToLowerInvariant()
           $output = "bridge-release"
           New-Item -ItemType Directory -Force $output | Out-Null
           Copy-Item $dll "$output/IAGrim.dll"
           Copy-Item "upstream/iagd/LICENSE" "$output/LICENSE-Item-Assistant"
+          $metadata = Get-Content bridge/upstream.json | ConvertFrom-Json
           [ordered]@{
             bridgeVersion = 1
             pluginVersion = "0.3.3"
-            itemAssistantVersion = "1.5.9700.13021"
-            sourceCommit = "b6f4e6f0fbb8f9b43d92af2f1380ef2a6f8eb1cb"
-            originalDllSha256 = "f949ef06c1eabd3521062a02be01d2f639aea19334479c7820643b45197c0d6e"
+            itemAssistantVersion = $metadata.itemAssistantVersion
+            sourceCommit = $metadata.sourceCommit
+            originalDllSha256 = $metadata.originalDllSha256
             patchedDllSha256 = $patchedHash
           } | ConvertTo-Json | Set-Content -Encoding utf8 "$output/bridge-manifest.json"
           Compress-Archive -Path "$output/*" -DestinationPath "iagd-decky-bridge.zip"

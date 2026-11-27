@@ -73,8 +73,8 @@ class InstallerTests(unittest.TestCase):
                 {
                     "bridgeVersion": 1,
                     "pluginVersion": "0.1.0",
-                    "itemAssistantVersion": "1.5.9700.13021",
-                    "sourceCommit": "b6f4e6f0fbb8f9b43d92af2f1380ef2a6f8eb1cb",
+                    "itemAssistantVersion": "1.5.9816.11710",
+                    "sourceCommit": "f677830c7c46115f66846dcc829dc322f523c427",
                     "originalDllSha256": hashlib.sha256(self.original).hexdigest(),
                     "patchedDllSha256": hashlib.sha256(self.patched).hexdigest(),
                 }
@@ -143,7 +143,7 @@ class InstallerTests(unittest.TestCase):
                 {
                     "bridgeVersion": 1,
                     "pluginVersion": "0.1.0",
-                    "itemAssistantVersion": "1.5.9700.13021",
+                    "itemAssistantVersion": "1.5.9816.11710",
                     "originalDllSha256": hashlib.sha256(self.original).hexdigest(),
                     "patchedDllSha256": hashlib.sha256(previous).hexdigest(),
                 }
@@ -169,7 +169,7 @@ class InstallerTests(unittest.TestCase):
                 {
                     "bridgeVersion": 1,
                     "pluginVersion": "0.0.9",
-                    "itemAssistantVersion": "1.5.9700.13021",
+                    "itemAssistantVersion": "1.5.9816.11710",
                     "originalDllSha256": hashlib.sha256(self.original).hexdigest(),
                     "patchedDllSha256": hashlib.sha256(previous).hexdigest(),
                 }

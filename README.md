@@ -7,8 +7,8 @@ windows.
 ## Current status
 
 Version 0.3.3 is a public alpha. The complete transfer path is built and tested
-against Item Assistant `1.5.9700.13021`, source commit
-`b6f4e6f0fbb8f9b43d92af2f1380ef2a6f8eb1cb`.
+against Item Assistant `1.5.9816.11710`, source commit
+`f677830c7c46115f66846dcc829dc322f523c427`.
 
 The plugin provides:
 
@@ -46,7 +46,7 @@ Quick Access interface and item-transfer bridge.
 - SteamOS on Steam Deck
 - Decky Loader
 - Grim Dawn Steam app `219990`
-- Grim Dawn Item Assistant `1.5.9700.13021` installed in Grim Dawn's Proton
+- Grim Dawn Item Assistant `1.5.9816.11710` installed in Grim Dawn's Proton
   prefix
 - the combined Grim Dawn launcher that starts Item Assistant before the game
 
