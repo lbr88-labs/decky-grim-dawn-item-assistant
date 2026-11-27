@@ -1,6 +1,7 @@
 """Hand-built PE fixtures exercise inspection without loading any native code."""
 
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -105,11 +106,12 @@ class HookSourceTests(unittest.TestCase):
                         directory.mkdir(parents=True)
                         (directory / "Custom.vcxproj").write_text(project)
                     result = subprocess.run(
-                        ["bash", str(VERIFIER), str(source), str(Path(tmp) / "output")],
+                        [str(Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe") if os.name == "nt" else "bash",
+                         VERIFIER.as_posix(), str(source), str(Path(tmp) / "output")],
                         capture_output=True, text=True,
                     )
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("project", result.stderr.lower())
+                    self.assertIn("project", result.stderr.lower(), result.stdout + result.stderr)
                     self.assertFalse((Path(tmp) / "output").exists())
 
 
