@@ -23,14 +23,14 @@ class UpdateWorkflowTests(unittest.TestCase):
         self.assertNotIn("gh-pages", workflow)
         self.assertNotIn("sign-update-manifest", workflow)
         self.assertNotIn("marius00/grim-dawn-item-assistant-steam-deck", workflow)
-        self.assertIn("lbr88/grim-dawn-item-assistant-steam-deck", workflow)
+        self.assertIn("lbr88-labs/grim-dawn-item-assistant-steam-deck", workflow)
 
     def test_manifest_builder_emits_rollback_safe_pair(self) -> None:
         script = (ROOT / "scripts/build-update-manifest.py").read_text()
         self.assertIn('"rollback": "safe"', script)
         self.assertIn("originalDllSha256", script)
         self.assertIn("patchedDllSha256", script)
-        self.assertIn('"repository": "lbr88/decky-grim-dawn-item-assistant"', script)
+        self.assertIn('"repository": "lbr88-labs/decky-grim-dawn-item-assistant"', script)
         self.assertIn('"releaseTag"', script)
 
     def test_decky_installer_uses_shared_update_lock(self) -> None:

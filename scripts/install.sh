@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repository="lbr88/decky-grim-dawn-item-assistant"
+repository="lbr88-labs/decky-grim-dawn-item-assistant"
 release_base="${GDIA_RELEASE_BASE_URL:-https://github.com/${repository}/releases/latest/download}"
 plugin_parent="${GDIA_PLUGIN_ROOT:-/home/deck/homebrew/plugins}"
 plugin_name="decky-grim-dawn-item-assistant"

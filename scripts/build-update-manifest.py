@@ -11,7 +11,7 @@ version = source["itemAssistantVersion"]
 release_tag = sys.argv[7]
 payload = {
     "schemaVersion": 1,
-    "repository": "lbr88/decky-grim-dawn-item-assistant",
+    "repository": "lbr88-labs/decky-grim-dawn-item-assistant",
     "releaseTag": release_tag,
     "sequence": int(sys.argv[8]),
     "releaseId": release_tag,
