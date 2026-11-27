@@ -20,13 +20,14 @@ try {
     $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvarsall.bat'
     # A batch file avoids cmd.exe/PowerShell nested quoting of Program Files.
     $environmentBatch = "$OutputDir/initialize-toolchain.cmd"
-    "@call `"$vcvars`" x64 -vcvars_ver=14.44 -winsdk=10.0.26100.0 >nul`r`n@if errorlevel 1 exit /b 1`r`n@set" |
+    "@call `"$vcvars`" x64 10.0.26100.0 -vcvars_ver=14.44 >nul`r`n@if errorlevel 1 exit /b 1`r`n@set" |
         Set-Content -Encoding ascii $environmentBatch
     $variables = & cmd.exe /d /c $environmentBatch
     if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize pinned v143 14.44 x64/SDK 26100' }
     foreach ($line in $variables) {
         if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
     }
+    Write-Host "Selected compiler=$env:VCToolsVersion SDK=$env:WindowsSDKVersion"
     if ($env:VCToolsVersion -notlike '14.44.*' -or $env:WindowsSDKVersion.TrimEnd('\') -ne '10.0.26100.0') {
         throw 'Unexpected compiler/SDK selected'
     }

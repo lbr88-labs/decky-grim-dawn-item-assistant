@@ -19,3 +19,5 @@ pwsh -NoProfile -File "$(cygpath -w "${repo_root}/scripts/build-hook-source.ps1"
     -SourceRoot "$(cygpath -wa "$1")" -OutputDir "$(cygpath -wa "$2")"
 python3 "${repo_root}/scripts/verify_hook_artifact.py" artifact \
     "$2/ItemAssistantHook_x64.dll" "$2/pe-evidence.json"
+python3 "${repo_root}/scripts/verify_hook_artifact.py" closure \
+    "$2/ItemAssistantHook_x64.dll" "${SYSTEMROOT}/System32" "$2/dependency-closure.json"

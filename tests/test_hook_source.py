@@ -114,6 +114,32 @@ class HookSourceTests(unittest.TestCase):
                     self.assertIn("project", result.stderr.lower(), result.stdout + result.stderr)
                     self.assertFalse((Path(tmp) / "output").exists())
 
+    def test_records_msvc_runtime_closure_to_windows_boundary(self):
+        with tempfile.TemporaryDirectory(prefix="hook-closure-fixture-") as tmp:
+            directory = Path(tmp)
+            artifact = directory / "ItemAssistantHook_x64.dll"
+            artifact.write_bytes(pe_fixture(imported=b"MSVCP140.dll"))
+            system = directory / "System32"
+            system.mkdir()
+            (system / "msvcp140.dll").write_bytes(pe_fixture())
+            (system / "kernel32.dll").write_bytes(pe_fixture())
+            report = directory / "closure.json"
+            result = subprocess.run([sys.executable, str(INSPECTOR), "closure", str(artifact), str(system), str(report)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            graph = json.loads(report.read_text())
+            self.assertEqual(graph["nodes"]["msvcp140.dll"]["imports"], ["kernel32.dll"])
+            self.assertEqual(graph["nodes"]["kernel32.dll"]["kind"], "windows-system-boundary")
+
+    def test_rejects_unresolved_runtime_dependency(self):
+        with tempfile.TemporaryDirectory(prefix="hook-closure-fixture-") as tmp:
+            artifact = Path(tmp) / "ItemAssistantHook_x64.dll"
+            artifact.write_bytes(pe_fixture(imported=b"MSVCP140.dll"))
+            system = Path(tmp) / "System32"
+            system.mkdir()
+            result = subprocess.run([sys.executable, str(INSPECTOR), "closure", str(artifact), str(system), str(Path(tmp) / "closure.json")], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("unresolved", result.stderr.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

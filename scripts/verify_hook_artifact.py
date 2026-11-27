@@ -128,12 +128,52 @@ def check_artifact(path, evidence):
     print(json.dumps(report))
 
 
+def dependency_closure(path, system, evidence):
+    """Resolve static non-OS runtime dependencies, stopping at Windows APIs.
+
+    This is a dependency graph at the Windows system boundary, not a loader
+    simulation. API-set contracts and OS forwarders belong to that boundary.
+    """
+    nodes = {}
+    def visit(name, file):
+        if name in nodes:
+            return
+        report = read_pe(file)
+        if report["machine"] != "0x8664":
+            raise ValueError(f"Wrong dependency machine: {name}")
+        dependencies = sorted(set(report["imports"] + report["delayImports"]))
+        nodes[name] = {"kind": "hook" if file == path else "msvc-runtime",
+                       "sha256": report["sha256"], "imports": dependencies}
+        for dependency in dependencies:
+            if dependency not in ALLOWED_IMPORTS:
+                raise ValueError(f"Unexpected transitive import: {dependency}")
+            if dependency.startswith("api-ms-win-"):
+                nodes.setdefault(dependency, {"kind": "windows-api-set-contract"})
+                continue
+            resolved = system / dependency
+            if not resolved.is_file():
+                raise ValueError(f"Unresolved dependency: {dependency}")
+            if dependency.startswith(("msvcp", "vcruntime")):
+                visit(dependency, resolved)
+            else:
+                nodes.setdefault(dependency, {"kind": "windows-system-boundary",
+                    "path": str(resolved), "sha256": hashlib.sha256(resolved.read_bytes()).hexdigest()})
+    visit(path.name, path)
+    report = {"boundary": "Windows system DLLs/API-set contracts; static MSVC runtime closure",
+              "nodes": nodes,
+              "dynamicDependencies": ["game.dll", "engine.dll", "dbghelp.dll"],
+              "dynamicDependenciesInspected": False}
+    evidence.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     try:
         if len(sys.argv) == 3 and sys.argv[1] == "source":
             check_source(Path(sys.argv[2]).resolve())
         elif len(sys.argv) == 4 and sys.argv[1] == "artifact":
             check_artifact(Path(sys.argv[2]), Path(sys.argv[3]))
+        elif len(sys.argv) == 5 and sys.argv[1] == "closure":
+            dependency_closure(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
         else:
             raise ValueError("Usage: verify_hook_artifact.py source SOURCE | artifact DLL EVIDENCE_JSON")
     except (ValueError, OSError, struct.error, UnicodeError, ET.ParseError, subprocess.SubprocessError) as exc:
