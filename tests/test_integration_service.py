@@ -126,7 +126,7 @@ class IntegrationServiceTests(unittest.TestCase):
                       {"kind": "overflow", "subscriptionId": subscription},
                       {"kind": "snapshot", "subscriptionId": subscription, "snapshot": snapshot(4, 2)}):
             self.transport.events = [event]
-            self.service.poll()
+            self.assert_code("resync_required", self.service.poll)
             self.assert_code("resync_required", lambda: self.service.cached("context"))
             self.transport.next_snapshot = snapshot(1, 2)
             self.service.resync("context")
@@ -145,8 +145,58 @@ class IntegrationServiceTests(unittest.TestCase):
         subscription = self.service.subscribe("context", 250)
         self.transport.events = [{"kind": "overflow", "subscriptionId": subscription},
                                  {"kind": "snapshot", "subscriptionId": subscription, "snapshot": snapshot()}]
-        self.service.poll()
+        self.assert_code("resync_required", self.service.poll)
         self.assert_code("resync_required", lambda: self.service.cached("context"))
+
+    def test_poll_does_not_publish_snapshots_past_a_continuity_barrier(self):
+        self.service.connect()
+        subscription = self.service.subscribe("context", 250)
+        self.transport.events = [{"kind": "snapshot", "subscriptionId": subscription,
+                                  "snapshot": snapshot()}]
+        accepted = self.service.poll()
+        self.assertEqual(accepted[0]["snapshot"]["sequence"], 1)
+        self.transport.events = [{"kind": "snapshot", "subscriptionId": subscription,
+                                  "snapshot": snapshot(3)}]
+        self.assert_code("resync_required", self.service.poll)
+        self.transport.events = [{"kind": "snapshot", "subscriptionId": subscription,
+                                  "snapshot": snapshot(4)}]
+        self.assert_code("resync_required", self.service.poll)
+        self.assert_code("resync_required", lambda: self.service.cached("context"))
+        self.transport.next_snapshot = snapshot(5)
+        self.service.resync("context")
+        self.transport.events = [{"kind": "snapshot", "subscriptionId": subscription,
+                                  "snapshot": snapshot(6)}]
+        self.assertEqual(self.service.poll()[0]["snapshot"]["sequence"], 6)
+
+    def test_poll_protocol_errors_invalidate_previously_cached_state(self):
+        for error, cached_error in (("session_mismatch", "not_ready"),
+                                    ("unsupported_build", "not_ready"),
+                                    ("schema_mismatch", "not_ready"),
+                                    ("protocol_mismatch", "not_ready"),
+                                    ("resync_required", "resync_required"),
+                                    ("not_ready", "resync_required"),
+                                    ("timeout", "resync_required")):
+            with self.subTest(error=error):
+                harness = Harness()
+                service = IntegrationService(harness, {GAME}, {"fixture-hook"}, clock=lambda: 1000)
+                service.connect()
+                service.snapshot("context")
+                subscription = service.subscribe("context", 250)
+                original = harness.exchange
+                harness.exchange = lambda request: {"protocol": 2, "requestId": request["requestId"],
+                                                      "ok": False, "error": {"code": error}}
+                self.assert_code(error, service.poll)
+                self.assert_code(cached_error, lambda: service.cached("context"))
+                if cached_error == "not_ready":
+                    self.assertEqual(service.subscriptions, {})
+                    self.assert_code("not_ready", service.poll)
+                else:
+                    harness.exchange = original
+                    harness.events = [{"kind": "snapshot", "subscriptionId": subscription,
+                                       "snapshot": snapshot(2)}]
+                    self.assert_code("resync_required", service.poll)
+                    service.resync("context")
+                    self.assertEqual(service.cached("context")["sequence"], 1)
 
     def test_bounds_and_expired_cache_fail_closed_without_transport(self):
         self.service.connect()

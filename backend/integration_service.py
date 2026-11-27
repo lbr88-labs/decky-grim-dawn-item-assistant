@@ -143,12 +143,10 @@ class IntegrationService:
         with self._lock:
             if self.manifest is None:
                 raise ProtocolError("not_ready")
-            events = self._exchange("poll", sessionId=self.manifest["sessionId"])
-            if not isinstance(events, list) or len(events) > self.manifest["limits"]["maxQueuedEvents"]:
-                self._needs_resync.update(self.subscriptions.values())
-                self._blocked.update(self.subscriptions.values())
-                raise ProtocolError("invalid_schema")
             try:
+                events = self._exchange("poll", sessionId=self.manifest["sessionId"])
+                if not isinstance(events, list) or len(events) > self.manifest["limits"]["maxQueuedEvents"]:
+                    raise ProtocolError("invalid_schema")
                 for event in events:
                     if not isinstance(event, dict) or event.get("subscriptionId") not in self.subscriptions:
                         raise ProtocolError("invalid_schema")
@@ -169,9 +167,19 @@ class IntegrationService:
                             self._needs_resync.discard(domain)
                     else:
                         raise ProtocolError("invalid_schema")
-            except ProtocolError:
+                # Never return a batch containing snapshots from a broken stream.
+                # The public polling endpoint exposes the same barrier as cached().
+                if self._blocked:
+                    raise ProtocolError("resync_required")
+            except ProtocolError as error:
+                self._needs_resync.update(self._cache)
                 self._needs_resync.update(self.subscriptions.values())
+                self._blocked.update(self._cache)
                 self._blocked.update(self.subscriptions.values())
+                self._cache.clear()
+                if error.code in {"session_mismatch", "unsupported_build", "schema_mismatch", "protocol_mismatch"}:
+                    self.manifest = None
+                    self.subscriptions.clear()
                 raise
             return copy.deepcopy(events)
 
