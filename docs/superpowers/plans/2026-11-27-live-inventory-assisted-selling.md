@@ -4,7 +4,7 @@
 
 **Goal:** Add a maintainable protocol-v2 live inventory pipeline and explicitly confirmed vendor selling for the pet Cabalist build.
 
-**Architecture:** The existing injected Grim Dawn hook captures and mutates game state on the game thread. Item Assistant and Decky relay strictly validated local-file IPC; the overlay classifies immutable snapshots and submits short-lived, exactly bound vendor transactions.
+**Architecture:** The injected Grim Dawn hook is a thin stable capability/RPC bridge that performs only bounded, allowlisted game-thread primitives. Item Assistant and Decky relay strictly validated local-file IPC; all classification, build policy, protection rules, workflows, and orchestration remain hot-reloadable outside the game.
 
 **Tech Stack:** C#/.NET x64 hook and Item Assistant bridge, Python Decky backend, TypeScript/React overlay, local JSON file IPC, Python and UI tests.
 
@@ -16,6 +16,8 @@
 - Phase zero is a hard gate: stop if maintainable source provenance and an isolated x64 rebuild of `ItemAssistantHook_x64.dll` cannot be established.
 - Never use screen automation, generic memory scanning, raw pointers, pointer chains, or save parsing as a substitute for live state.
 - Protocol v2 uses atomic local files, `0700` directories, `0600` files, GUIDs, strict bounded schemas, request age and replay checks, and build/version/session handshakes.
+- The hook exposes a bounded capability manifest plus typed snapshot and exact-item move/equip/sell/use/buyback primitives; it exposes no arbitrary execution, raw addresses, shell commands, generic memory access, unconstrained UI operations, or open-ended dispatch.
+- Protocol negotiation and unsupported capabilities fail closed; external policies hot-reload without restarting the game, while only new primitives or incompatible hook protocol/build changes require restart.
 - The first mutation-capable release requires one explicit batch confirmation; no autonomous selling.
 - Fail closed on incomplete descriptors, build mismatch, stale/moved items, vendor/session changes, combat/modal/save/transfer state, malformed/replayed requests, and uncertain mutations.
 - No guaranteed rollback; use append-only audit and conditional same-session buyback only.
@@ -28,6 +30,7 @@
 - Incomplete item metadata must classify protected rather than sellable; Task 3 golden and fuzz tests cover missing and unknown fields.
 - Moving an item or changing vendor/session between preflight and commit must reject that item; Tasks 4 and 5 exercise exact bindings and generation changes.
 - A partial timeout must never retry uncertain sales; Task 5 verifies idempotency, per-item outcomes, audit, and reconciliation behavior.
+- External classifier or workflow changes must not require a hook rebuild; Tasks 2 and 3 test the manifest boundary and policy separation.
 
 ---
 
@@ -60,11 +63,11 @@
 
 **Interfaces:**
 - Consumes: Task 1 verified hook build.
-- Produces: `LiveSnapshot`, bounded protocol-v2 snapshot request/response, and `GdiaController.live_snapshot()`.
+- Produces: `CapabilityManifest`, negotiated protocol session, `LiveSnapshot`, bounded protocol-v2 snapshot request/response, and `GdiaController.live_snapshot()`.
 
-- [ ] Write failing tests for every required context/item field, schema and size bounds, session-scoped opaque IDs, build mismatch, stale/replay rejection, and read-only no-mutation spies.
+- [ ] Write failing tests for every required context/item field, schema and size bounds, session-scoped opaque IDs, capability manifest bounds, protocol negotiation, unsupported capability/build rejection, stale/replay rejection, and read-only no-mutation spies.
 - [ ] Run targeted tests and observe missing protocol-v2 behavior.
-- [ ] Implement minimal hook capture and relay on the game/UI thread with atomic private file IPC.
+- [ ] Implement minimal hook capture and relay on the game/UI thread with atomic private file IPC and a closed typed dispatcher for the approved capability allowlist.
 - [ ] Run hook, Python, bridge-build, and full repository tests.
 - [ ] Commit stage 1.
 
@@ -83,6 +86,7 @@
 - [ ] Write failing golden tests for the pet Cabalist plan, every hard-protection category, the three named exceptions, unknown/missing descriptors, relevant skills/conversions/modifiers, and best/only-copy inputs.
 - [ ] Run targeted tests and observe missing classifier behavior.
 - [ ] Implement conservative classification and a read-only proposal UI.
+- [ ] Prove classifier/build/protection policy reloads outside the hook without a game restart or hook rebuild.
 - [ ] Fuzz malformed descriptors and run backend/UI/full tests.
 - [ ] Commit stage 2.
 

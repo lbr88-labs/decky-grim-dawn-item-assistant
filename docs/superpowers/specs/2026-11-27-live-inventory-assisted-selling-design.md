@@ -22,6 +22,16 @@ Extend the actual game-side injected hook with protocol v2. The hook owns game-t
 
 IPC remains local file IPC with atomic rename, owner-only `0700` directories and `0600` files, GUID request names, strict schemas, request age limits, replay rejection, bounded JSON, build/version handshake, and append-only mutation audit. Every response includes protocol, game build, hook build, session ID, snapshot ID, generation, and capture time.
 
+### Thin stable capability bridge
+
+The injected hook is a thin, stable, versioned capability/RPC bridge, not the home of assistant policy. It publishes a bounded capability manifest and negotiates compatible protocol versions before accepting requests. Unsupported protocol versions, builds, capabilities, verbs, fields, or limits fail closed.
+
+The allowlist contains only typed game-thread primitives needed by inventory workflows: bounded snapshots and exact-item operations such as move, equip, sell, use, and same-session buyback where each primitive is proven safe and appropriate. Every mutation uses session-scoped opaque IDs and revalidates the exact item, fingerprint, generation, location, stack, character, session, and contextual preconditions on the game thread.
+
+The hook never exposes arbitrary code execution, raw memory addresses, generic shell commands, generic memory read/write, unconstrained UI automation, or an open-ended method dispatcher. Capability and payload limits are compile-time bounded and reported through the manifest.
+
+Classification, build plans, protected-item policy, proposal generation, confirmation workflows, audit presentation, and orchestration live in the Decky/backend layer. Those external rules and workflows hot-reload without restarting Grim Dawn. Replacing the injected DLL and restarting the game is required only for a new low-level primitive or an incompatible hook protocol/game-build change.
+
 ## Read-only snapshot
 
 Snapshot context includes character identity, location, difficulty, vendor-session identity and open state, modal/save/transfer state, and combat state. Character data includes primary stats, resistances, skills/masteries, and currency.
