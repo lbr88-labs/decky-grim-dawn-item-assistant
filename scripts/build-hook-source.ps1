@@ -18,8 +18,11 @@ try {
     $vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -property installationPath
     if (-not $vs) { throw 'Visual Studio 2022 is required' }
     $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvarsall.bat'
-    $command = "`"$vcvars`" x64 -vcvars_ver=14.44 -winsdk=10.0.26100.0 >nul && set"
-    $variables = & cmd.exe /d /s /c "`"$command`""
+    # A batch file avoids cmd.exe/PowerShell nested quoting of Program Files.
+    $environmentBatch = "$OutputDir/initialize-toolchain.cmd"
+    "@call `"$vcvars`" x64 -vcvars_ver=14.44 -winsdk=10.0.26100.0 >nul`r`n@if errorlevel 1 exit /b 1`r`n@set" |
+        Set-Content -Encoding ascii $environmentBatch
+    $variables = & cmd.exe /d /c $environmentBatch
     if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize pinned v143 14.44 x64/SDK 26100' }
     foreach ($line in $variables) {
         if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }

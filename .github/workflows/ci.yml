@@ -40,5 +40,6 @@ jobs:
             ${{ runner.temp }}/hook-evidence/*.json
             ${{ runner.temp }}/hook-evidence/*.binlog
             ${{ runner.temp }}/hook-evidence/*.vcxproj
+            ${{ runner.temp }}/hook-evidence/*.cmd
             ${{ runner.temp }}/hook-evidence/LICENSE-*
             ${{ runner.temp }}/hook-evidence/ItemAssistantHook_x64.dll
