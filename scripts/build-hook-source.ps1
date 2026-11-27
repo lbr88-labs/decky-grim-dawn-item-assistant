@@ -45,8 +45,8 @@ try {
         linkerSha256 = (Get-FileHash (Get-Command link.exe).Source).Hash.ToLowerInvariant()
         msbuildPath = (Get-Command MSBuild.exe).Source
         boostVersion = '1.78.0'
-        boostUrl = 'https://archives.boost.io/release/1.78.0/source/boost_1_78_0.tar.bz2'
-        boostSha256 = '8681f175d4bdb26c52222665793eef08490d7758529330f98d3b29dd0735bccc'
+        boostUrl = 'https://archives.boost.io/release/1.78.0/source/boost_1_78_0.zip'
+        boostSha256 = 'f22143b5528e081123c3c5ed437e92f648fe69748e95fa6e2bd41484e2986cc3'
         detoursVersion = '4.0.1'
         configuration = 'Release|x64'
         note = 'Explicit v140 to v143 retarget; no source-code changes or byte-identity claim.'
@@ -66,10 +66,27 @@ try {
     if (-not (Test-Path $detours)) { throw 'Missing source-built Detours library' }
     (Get-FileHash $detours).Hash | Set-Content "$OutputDir/detours-sha256.txt"
 
-    $archive = "$OutputDir/boost_1_78_0.tar.bz2"
-    Invoke-WebRequest $inputs.boostUrl -OutFile $archive
+    $archive = "$OutputDir/boost_1_78_0.zip"
+    Write-Host 'PHASE: Download checksum-pinned Boost ZIP (timeout 300 seconds)'
+    Invoke-WebRequest $inputs.boostUrl -OutFile $archive -TimeoutSec 300
     if ((Get-FileHash $archive).Hash.ToLowerInvariant() -ne $inputs.boostSha256) { throw 'Boost source checksum mismatch' }
-    Invoke-Checked "$env:SystemRoot/System32/tar.exe" @('-xf', $archive, '-C', $OutputDir)
+    $extractor = "$env:ProgramFiles/7-Zip/7z.exe"
+    if (-not (Test-Path $extractor)) { throw 'Native 7-Zip is required' }
+    $inputs.extractorPath = $extractor
+    $inputs.extractorSha256 = (Get-FileHash $extractor).Hash.ToLowerInvariant()
+    $inputs | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$OutputDir/build-inputs.json"
+    Write-Host 'PHASE: Native 7-Zip extraction (timeout 300 seconds)'
+    $extract = Start-Process -FilePath $extractor -ArgumentList @('x', '-y', '-bsp0', "`"$archive`"", "`"-o$OutputDir`"") -PassThru -NoNewWindow `
+        -RedirectStandardOutput "$OutputDir/boost-extract.stdout.txt" -RedirectStandardError "$OutputDir/boost-extract.stderr.txt"
+    if (-not $extract.WaitForExit(300000)) {
+        $extract.Kill($true)
+        $extract.WaitForExit()
+        throw 'Boost extraction exceeded 300 seconds; inspect boost-extract logs'
+    }
+    Get-Content "$OutputDir/boost-extract.stdout.txt"
+    Get-Content "$OutputDir/boost-extract.stderr.txt"
+    if ($extract.ExitCode -ne 0) { throw "Boost extraction failed: $($extract.ExitCode)" }
+    Write-Host 'PHASE: Build Boost libraries from extracted source'
     $boost = "$OutputDir/boost_1_78_0"
     Push-Location $boost
     try {
