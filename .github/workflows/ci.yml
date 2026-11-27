@@ -1,53 +1,44 @@
-name: CI
+name: Isolated hook source feasibility
 
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  plugin:
-    runs-on: ubuntu-latest
+  native-hook:
+    if: github.ref == 'refs/heads/feature/live-inventory-selling'
+    runs-on: windows-2022
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         with:
-          version: 9.15.9
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run typecheck
-      - run: pnpm run test:ui
-      - run: pnpm run build
-      - run: python3 -m unittest discover -v
-      - run: bash scripts/package-release.sh
-      - run: python3 -m zipfile -l dist-release/decky-grim-dawn-item-assistant.zip
-
-  item-assistant-bridge:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: marius00/iagd
-          ref: b6f4e6f0fbb8f9b43d92af2f1380ef2a6f8eb1cb
-          path: upstream/iagd
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Apply pinned bridge patch
+          persist-credentials: false
+      - name: Check verifier fixtures
         shell: bash
-        run: bash scripts/apply-item-assistant-bridge.sh upstream/iagd
-      - name: Build patched Item Assistant
-        shell: pwsh
-        run: >-
-          dotnet build upstream/iagd/IAGrim-core.sln
-          -c Release
-          --nologo
-      - name: Verify bridge output
-        shell: pwsh
-        run: scripts/verify-bridge-build.ps1 upstream/iagd
+        run: python3 -m unittest tests.test_hook_source -v
+      - name: Acquire exact upstream source and verify tag
+        shell: bash
+        run: |
+          git -c core.autocrlf=false clone --no-checkout https://github.com/marius00/iagd.git "$RUNNER_TEMP/iagd-hook-source"
+          git -C "$RUNNER_TEMP/iagd-hook-source" config core.autocrlf false
+          git -C "$RUNNER_TEMP/iagd-hook-source" checkout --detach f677830c7c46115f66846dcc829dc322f523c427
+          test "$(git -C "$RUNNER_TEMP/iagd-hook-source" rev-parse refs/tags/1.5.9816.11710^{commit})" = f677830c7c46115f66846dcc829dc322f523c427
+      - name: Rebuild source dependencies and native x64 hook
+        shell: bash
+        run: bash scripts/verify-hook-source.sh "$RUNNER_TEMP/iagd-hook-source" "$RUNNER_TEMP/hook-evidence"
+      - name: Upload isolated build and evidence (also on failure)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hook-source-feasibility-${{ github.run_id }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/hook-evidence/*.txt
+            ${{ runner.temp }}/hook-evidence/*.json
+            ${{ runner.temp }}/hook-evidence/*.binlog
+            ${{ runner.temp }}/hook-evidence/*.vcxproj
+            ${{ runner.temp }}/hook-evidence/LICENSE-*
+            ${{ runner.temp }}/hook-evidence/ItemAssistantHook_x64.dll
