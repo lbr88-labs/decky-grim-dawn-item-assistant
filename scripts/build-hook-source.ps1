@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$SourceRoot,
     [Parameter(Mandatory = $true)][string]$OutputDir,
-    [switch]$LiveIntegrationOverlay
+    [switch]$LiveIntegrationOverlay,
+    [switch]$LiveContextReader
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -58,10 +59,19 @@ try {
 
     $scratch = New-Item -ItemType Directory "$OutputDir/source"
     Copy-Item "$SourceRoot/HookDll" "$scratch/HookDll" -Recurse
-    if ($LiveIntegrationOverlay) {
-        Invoke-Checked python @("$PSScriptRoot/prepare-live-hook.py", "$scratch")
-        $inputs.liveIntegrationOverlay = 'dormant-protocol-v2-core'
+    if ($LiveIntegrationOverlay -or $LiveContextReader) {
+        $overlayArguments = @("$PSScriptRoot/prepare-live-hook.py", "$scratch")
+        if ($LiveContextReader) { $overlayArguments += '--context-reader' }
+        Invoke-Checked python $overlayArguments
+        $inputs.liveIntegrationOverlay = $(if ($LiveContextReader) { 'qualified-context-reader-probe' } else { 'dormant-protocol-v2-core' })
         $inputs | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$OutputDir/build-inputs.json"
+        if ($LiveContextReader) {
+            Invoke-Checked cl.exe @('/nologo', '/std:c++14', '/EHsc', '/W4', '/DWIN32_LEAN_AND_MEAN',
+                "/I$scratch/HookDll/Hook", "$PSScriptRoot/../tests/windows_context_reader_test.cpp",
+                "$scratch/HookDll/Hook/LiveContextReader.cpp", "/Fe:$OutputDir/context-adapter-test.exe",
+                "/Fo:$OutputDir/", '/link', 'ole32.lib', 'advapi32.lib')
+            Invoke-Checked "$OutputDir/context-adapter-test.exe" @()
+        }
     }
     # Eliminate the shipped library from search paths and rebuild Detours.
     Remove-Item "$scratch/HookDll/Detours-master/x64" -Recurse -Force

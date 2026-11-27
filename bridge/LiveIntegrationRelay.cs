@@ -8,7 +8,7 @@ namespace IAGrim.UI.Controller {
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
         private static readonly Dictionary<string, string> Schemas = new() {
             ["character"] = "877faf97704edc2efe6413d5b7013aa0d4ac7a40444f300d7ef4f8b8980acfad",
-            ["context"] = "395662e670cf309d0a524f17d16bcf184eebf236bd64ece01851bc4258cc06a1",
+            ["context"] = "be9315288c45987a2199863d4df442effdded22b0799b7a2aad55b2623d323ec",
             ["equipment"] = "a8cfa7f8ac44de475fa226fb0c25be94103941f91e6db08927884df029a02d9a",
             ["inventory"] = "0507a5b349f0955931b80e93175b70a7bbbe00cb926d1e406da5c5788fe8dc56",
             ["vendor"] = "d0892d6ad8938bdc0f43790dbfe0d180f24c34632a2a9778e12550e00e36ad70"

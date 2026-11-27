@@ -50,7 +50,7 @@ ITEM = obj(itemId=OPAQUE, fingerprint=string(128), record=string(256),
 
 DOMAIN_SCHEMAS = {
     "character": obj(name=string(128), level=integer(1, 1000), stats=array(STAT, 256), skills=array(SKILL, 256)),
-    "context": obj(worldLoaded=BOOL, mod=string(256), hardcore=BOOL,
+    "context": obj(worldLoaded=BOOL, mod=UNKNOWN_TEXT, hardcore=UNKNOWN_BOOL,
         difficulty=UNKNOWN_TEXT, location=UNKNOWN_TEXT, combat=UNKNOWN_BOOL,
         modal=UNKNOWN_BOOL, saving=UNKNOWN_BOOL, transferring=UNKNOWN_BOOL),
     "equipment": obj(items=array(ITEM, 64)),
