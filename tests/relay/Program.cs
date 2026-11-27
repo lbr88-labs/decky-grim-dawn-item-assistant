@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text;
 using IAGrim.UI.Controller;
 
 static void Require(bool condition) { if (!condition) throw new Exception("relay assertion failed"); }
@@ -22,4 +23,43 @@ Require(Parse(relay.Handle(Request("discover", at: -5000), 1000)).GetProperty("e
 Require(Parse(relay.Handle(request.Replace("\"protocol\":2", "\"protocol\":2,\"protocol\":2"), 1000))
     .GetProperty("error").GetProperty("code").GetString() == "invalid_schema");
 Require(Parse(relay.Handle(new string('x', 65537), 1000)).GetProperty("error").GetProperty("code").GetString() == "invalid_schema");
+int forwarded=0;
+var live = new LiveIntegrationRelay(packet => {
+    Require(packet.Length==472&&Encoding.ASCII.GetString(packet,0,7)=="GDLIVE2");
+    Require(BitConverter.ToUInt32(packet,12)==2&&BitConverter.ToUInt32(packet,16)==3);
+    Require(BitConverter.ToInt64(packet,24)==1000);
+    string id=Encoding.ASCII.GetString(packet,32,36);forwarded++;
+    return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {protocol=2,requestId=id,ok=false,error=new {code="not_ready"}}));
+});
+var liveRequest=JsonSerializer.Serialize(new {protocol=2,requestId=Guid.NewGuid().ToString("D"),createdAtMs=1000,
+    verb="snapshot",sessionId=Guid.NewGuid().ToString("D"),domain="inventory"});
+Require(Parse(live.Handle(liveRequest,1000)).GetProperty("error").GetProperty("code").GetString()=="not_ready"&&forwarded==1);
+Require(Parse(live.Handle(liveRequest,1000)).GetProperty("error").GetProperty("code").GetString()=="replay"&&forwarded==1);
+Require(Parse(live.Handle(liveRequest.Replace("\"inventory\"","\"shell\""),1000)).GetProperty("error").GetProperty("code").GetString()=="unsupported_capability"&&forwarded==1);
+var paged=new LiveIntegrationRelay(packet=>{
+    Require(packet.Length==472&&BitConverter.ToUInt32(packet,431)==15);
+    Require(Encoding.ASCII.GetString(packet,435,36)=="33333333-3333-3333-3333-333333333333");
+    string id=Encoding.ASCII.GetString(packet,32,36);
+    return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {protocol=2,requestId=id,ok=false,error=new {code="resync_required"}}));
+});
+var pageRequest=JsonSerializer.Serialize(new{protocol=2,requestId=Guid.NewGuid().ToString("D"),createdAtMs=1000,verb="snapshot",
+    sessionId=Guid.NewGuid().ToString("D"),domain="inventory",pageIndex=15,snapshotId="33333333-3333-3333-3333-333333333333"});
+Require(Parse(paged.Handle(pageRequest,1000)).GetProperty("error").GetProperty("code").GetString()=="resync_required");
+using(var directory=new TemporaryDirectory()) {
+    var server=new LiveIntegrationFileServer(directory.Path,packet=>{
+        string id=Encoding.ASCII.GetString(packet,32,36);
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {protocol=2,requestId=id,ok=false,error=new {code="not_ready"}}));
+    });
+    var id=Guid.NewGuid().ToString("D");var path=System.IO.Path.Combine(directory.Path,"requests",id+".json");
+    LivePrivateFiles.WriteAtomic(path,Encoding.UTF8.GetBytes(Request("discover",id)));
+    Require(server.PollOnce(1000)==1&&!File.Exists(path));
+    var response=System.IO.Path.Combine(directory.Path,"responses",id+".json");
+    Require(Parse(Encoding.UTF8.GetString(LivePrivateFiles.Read(response,65536))).GetProperty("requestId").GetString()==id);
+    if(!OperatingSystem.IsWindows())Require((File.GetUnixFileMode(response)&(UnixFileMode)0x3f)==0);
+}
 Console.WriteLine("relay: all assertions passed");
+
+sealed class TemporaryDirectory:IDisposable {
+    public string Path{get;}=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"gdia-relay-"+Guid.NewGuid().ToString("N"));
+    public void Dispose(){if(Directory.Exists(Path))Directory.Delete(Path,true);}
+}

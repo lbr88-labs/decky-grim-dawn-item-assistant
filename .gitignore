@@ -6,3 +6,5 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 .worktrees/
+tests/relay/bin/
+tests/relay/obj/

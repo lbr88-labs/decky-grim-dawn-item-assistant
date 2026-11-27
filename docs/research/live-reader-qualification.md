@@ -3,8 +3,9 @@
 Date: 2026-11-27. **Exact target binaries statically identified; context reader
 candidate implemented, pending Windows CI and controlled runtime qualification.**
 
-The production C# relay still advertises unavailable capabilities. The native
-file pump does not call the reader yet. Actual Deck telemetry is not available.
+An opt-in inventory reader and operational file pump are now implemented for
+this exact build, pending Windows CI and controlled runtime validation. Actual
+Deck telemetry has not yet been observed; no runtime readiness is claimed.
 
 ## Provenance and source paths
 
@@ -144,3 +145,47 @@ No installation writes, process attachment/memory reads, injection or deployment
 occurred. Initial Steam file discovery listed matching filenames under compatdata
 before searches were restricted to the exact installed x64 directory; no
 compatdata file content was read or changed.
+
+## Task 3B inventory traversal evidence
+
+The exact Game/Engine hashes above bind this candidate. Additional read-only
+`objdump -d -M intel` inspection establishes the following paths:
+
+| Path | Exact target evidence |
+| --- | --- |
+| Inventory IDs | Getter `0x63b80` returns player+0xd88. GetInventoryReplica at `0x63ba0` reads begin/end +0xd88/+0xd90 and advances four bytes per uint32 ID. Constructor `0x5218f..0x521a4` initializes begin/end/capacity at +0xd88/+0xd90/+0xd98. |
+| Object resolution | That loop calls Engine's exported ObjectManager singleton through IAT `0x608098`, then internal lookup `0x19d40` with RCX=manager, EDX=uint32 ID. The routine locks its map, resolves, unlocks and returns object/null. First 15 code bytes are checked in addition to whole-file identities. |
+| Item type | The loop compares type lineage to Item descriptor `0xa5b8a0`. The observer accepts the bounded `lea rax,[rip+disp32]; ret` type getter shape, computes its descriptor, and follows at most 16 parent descriptors at +0x10 inside Game.dll's data range. No arbitrary vtable call is made. |
+| Player bags | GetSack `0x3d8570` indexes player+0x4820 by eight-byte pointers. Add-sack `0x3d84a0` proves begin/end/capacity +0x4820/+0x4828/+0x4830. Player's limit `0x3d8620` returns eight for FOA or six for the older expansion. The candidate uses eight, rather than the older PlayerInventoryCtrl six-bag limit. |
+| Bag maps | Getter `0x8ef90` returns sack+0x20. Constructor `0x31f6b0` initializes head/count +0x20/+0x28. Head allocation `0x19490` builds a 0x30 node with left/parent/right +0/+8/+0x10 and nil +0x19. ContainsItem `0x31fa10` reads ID +0x1c; GetItemPosition `0x321b70` returns float anchors +0x20/+0x24; GetItemUnderPoint `0x321c00` uses extents +0x28/+0x2c. Anchors are pixels, not inferred grid cells. |
+| Replica | Getter `0x323ef0` copies from item+0x538 via `0x38860`. Its complete 18-byte sequence is checked. Copy routine `0x38860..0x38a44` covers strings +8,+0x28,+0x48,+0x70,+0x90,+0xb0,+0xd8,+0x100,+0x120,+0x140 and fields through +0x188, proving the target 0x190 size. |
+| String ABI | Copy helper `0x161a0` reads length +0x10 and capacity +0x18; capacity >=16 chooses pointer +0, otherwise inline bytes. Observer bounds records to 256 ASCII bytes and checks terminators. |
+| Stack/fingerprint | Copy routine confirms stack +0x178. Fingerprints bind all ten record strings and seed/reroll fields; ID, owner, velocity, location and stack remain separate instance/state data. |
+
+The observer copies bounded values directly, avoiding cross-module STL output
+construction. The game's normal ID lookup is called inside primitive SEH; it
+does not change gameplay state. Traversal rejects cycles, null/unreadable entries,
+duplicate IDs, ID-vector/map disagreement, malformed rectangles/strings, wrong
+replica IDs and invalid stacks. It bounds eight bags and 256 items, allowing
+allocator slack without reading unused capacity. Item IDs are random UUIDs
+retained only for the same internal ID/object/fingerprint and cleared on world
+generation changes. Internal addresses/IDs never enter JSON or logs.
+
+Only context and inventory are exposed by the opt-in candidate. Protection
+metadata, stats and skills remain unknown/incomplete, so external policy protects
+these descriptors until enrichment is qualified. Equipment and NPC vendor
+semantics remain unsupported; no mutation primitive exists.
+
+Inventory pages hold 16 descriptors, at most 16 pages, and bind one copied
+snapshot's capture time/session/character/generation/sequence/token. Exact next
+page and 2000ms freshness are enforced. Each message remains below 65,536 bytes
+even at maximum escaped record lengths. Python validates every page and commits
+only full reassembly. Large changed subscriptions signal overflow/resync rather
+than truncating data. The fixed native packet is 472 bytes, queues are bounded at
+eight, and at most two requests drain per frame. Filesystem work stays on IA's
+existing worker; context publication stays 250ms. Actual Proton Unix permissions,
+Windows build and live behavior remain explicit qualification gates.
+
+The workflow builds the pinned patched IA relay and packages both changed DLLs,
+hashes, dependency prerequisites and `docs/live-inventory-runtime-test.md` in an
+immutable candidate ZIP. It includes no game binaries and performs no deployment.

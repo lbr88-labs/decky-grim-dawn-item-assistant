@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$SourceRoot,
     [Parameter(Mandatory = $true)][string]$OutputDir,
     [switch]$LiveIntegrationOverlay,
-    [switch]$LiveContextReader
+    [switch]$LiveContextReader,
+    [switch]$LiveInventoryPump
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -59,18 +60,27 @@ try {
 
     $scratch = New-Item -ItemType Directory "$OutputDir/source"
     Copy-Item "$SourceRoot/HookDll" "$scratch/HookDll" -Recurse
+    if ($LiveInventoryPump) { $LiveContextReader = $true }
     if ($LiveIntegrationOverlay -or $LiveContextReader) {
         $overlayArguments = @("$PSScriptRoot/prepare-live-hook.py", "$scratch")
         if ($LiveContextReader) { $overlayArguments += '--context-reader' }
+        if ($LiveInventoryPump) { $overlayArguments += '--inventory-pump' }
         Invoke-Checked python $overlayArguments
         $inputs.liveIntegrationOverlay = $(if ($LiveContextReader) { 'qualified-context-reader-probe' } else { 'dormant-protocol-v2-core' })
         $inputs | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$OutputDir/build-inputs.json"
         if ($LiveContextReader) {
-            Invoke-Checked cl.exe @('/nologo', '/std:c++14', '/EHsc', '/W4', '/DWIN32_LEAN_AND_MEAN',
+            $adapterSources = @("$scratch/HookDll/Hook/LiveContextReader.cpp")
+            if ($LiveInventoryPump) { $adapterSources += "$scratch/HookDll/Hook/LiveReadPump.cpp" }
+            Invoke-Checked cl.exe (@('/nologo', '/std:c++14', '/EHsc', '/W4', '/DWIN32_LEAN_AND_MEAN',
                 "/I$scratch/HookDll/Hook", "$PSScriptRoot/../tests/windows_context_reader_test.cpp",
-                "$scratch/HookDll/Hook/LiveContextReader.cpp", "/Fe:$OutputDir/context-adapter-test.exe",
-                "/Fo:$OutputDir/", '/link', 'ole32.lib', 'advapi32.lib')
+                "/Fe:$OutputDir/context-adapter-test.exe", "/Fo:$OutputDir/") + $adapterSources + @('/link', 'ole32.lib', 'advapi32.lib'))
             Invoke-Checked "$OutputDir/context-adapter-test.exe" @()
+            if ($LiveInventoryPump) {
+                Invoke-Checked cl.exe @('/nologo', '/std:c++14', '/EHsc', '/W4', '/DWIN32_LEAN_AND_MEAN',
+                    "/I$scratch/HookDll/Hook", "$PSScriptRoot/../tests/windows_live_pump_test.cpp",
+                    "$scratch/HookDll/Hook/LiveReadPump.cpp", "/Fe:$OutputDir/live-pump-test.exe", "/Fo:$OutputDir/", '/link', 'ole32.lib', 'advapi32.lib')
+                Invoke-Checked "$OutputDir/live-pump-test.exe" @()
+            }
         }
     }
     # Eliminate the shipped library from search paths and rebuild Detours.

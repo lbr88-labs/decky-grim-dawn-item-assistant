@@ -9,6 +9,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class OverlayTests(unittest.TestCase):
+    def test_operational_overlay_adds_private_worker_pump_and_read_only_inventory(self):
+        spec=importlib.util.spec_from_file_location('overlay',ROOT/'scripts/prepare-live-hook.py')
+        overlay=importlib.util.module_from_spec(spec);spec.loader.exec_module(overlay)
+        with tempfile.TemporaryDirectory() as temporary:
+            hook=Path(temporary)/'HookDll/Hook';hook.mkdir(parents=True)
+            (hook/'Custom.vcxproj').write_text('<Project/>')
+            (hook/'dllmain.cpp').write_text('#include "stdafx.h"\nvoid WorkerThreadMethod() {\nwhile ((g_hEvent != NULL) && (WaitForSingleObject(g_hEvent, INFINITE) == WAIT_OBJECT_0)) {\n}\n}')
+            (hook/'InventorySack_AddItem.cpp').write_text('#include "stdafx.h"\nvoid* __fastcall InventorySack_AddItem::Hooked_GameEngine_Update(void* This, int v) {\n}')
+            overlay.apply_overlay(Path(temporary),context_reader=True,inventory_pump=True)
+            self.assertTrue((hook/'LiveReadPump.cpp').exists())
+            self.assertTrue((hook/'LiveInventoryReaderCore.h').exists())
+            self.assertIn('LiveReadPumpPoll();',(hook/'dllmain.cpp').read_text())
+            self.assertIn('WaitForSingleObject(g_hEvent, 10)',(hook/'dllmain.cpp').read_text())
+            self.assertEqual(len(ET.parse(hook/'Custom.vcxproj').findall('.//{*}ClCompile[@Include="LiveReadPump.cpp"]')),1)
+
     def test_context_overlay_patches_only_qualified_game_thread_and_worker_seams(self):
         spec = importlib.util.spec_from_file_location("overlay", ROOT / "scripts/prepare-live-hook.py")
         overlay = importlib.util.module_from_spec(spec)

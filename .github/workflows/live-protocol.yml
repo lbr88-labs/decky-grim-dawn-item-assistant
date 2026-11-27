@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: python3 -m unittest tests.test_integration_service tests.test_live_overlay tests.test_native_integration tests.test_native_context_reader -v
+      - run: python3 -m unittest tests.test_integration_service tests.test_inventory_pages tests.test_live_overlay tests.test_native_integration tests.test_native_context_reader tests.test_native_inventory_reader tests.test_native_live_wire tests.test_live_candidate -v
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 10.0.x
@@ -36,12 +36,25 @@ jobs:
           python3 scripts/verify_hook_artifact.py source "$RUNNER_TEMP/iagd-hook-source"
       - name: Build qualified context reader candidate in isolated copy
         shell: pwsh
-        run: scripts/build-hook-source.ps1 -SourceRoot "$env:RUNNER_TEMP/iagd-hook-source" -OutputDir "$env:RUNNER_TEMP/live-hook-evidence" -LiveContextReader
+        run: scripts/build-hook-source.ps1 -SourceRoot "$env:RUNNER_TEMP/iagd-hook-source" -OutputDir "$env:RUNNER_TEMP/live-hook-evidence" -LiveInventoryPump
       - name: Verify x64 artifact and dependency closure
         shell: bash
         run: |
           python3 scripts/verify_hook_artifact.py artifact "$RUNNER_TEMP/live-hook-evidence/ItemAssistantHook_x64.dll" "$RUNNER_TEMP/live-hook-evidence/pe-evidence.json"
           python3 scripts/verify_hook_artifact.py closure "$RUNNER_TEMP/live-hook-evidence/ItemAssistantHook_x64.dll" "$SYSTEMROOT/System32" "$RUNNER_TEMP/live-hook-evidence/dependency-closure.json"
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build opt-in read-only Item Assistant relay
+        shell: pwsh
+        run: |
+          bash scripts/apply-item-assistant-bridge.sh "$env:RUNNER_TEMP/iagd-hook-source"
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge overlay failed' }
+          dotnet build "$env:RUNNER_TEMP/iagd-hook-source/IAGrim-core.sln" -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge build failed' }
+          scripts/verify-bridge-build.ps1 "$env:RUNNER_TEMP/iagd-hook-source"
+          python scripts/package-live-candidate.py "$env:RUNNER_TEMP/live-hook-evidence" "$env:RUNNER_TEMP/iagd-hook-source/IAGrim/bin/Release/net10.0-windows/win-x64/IAGrim.dll" "$env:RUNNER_TEMP/live-hook-evidence/live-runtime-candidate.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate packaging failed' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -54,3 +67,4 @@ jobs:
             ${{ runner.temp }}/live-hook-evidence/*.binlog
             ${{ runner.temp }}/live-hook-evidence/*.vcxproj
             ${{ runner.temp }}/live-hook-evidence/ItemAssistantHook_x64.dll
+            ${{ runner.temp }}/live-hook-evidence/live-runtime-candidate.zip

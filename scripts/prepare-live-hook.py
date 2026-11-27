@@ -10,7 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 NS = "http://schemas.microsoft.com/developer/msbuild/2003"
 
 
-def apply_overlay(source, context_reader=False):
+def apply_overlay(source, context_reader=False, inventory_pump=False):
+    if inventory_pump and not context_reader:
+        raise ValueError('Inventory pump requires the qualified context reader')
     hook = Path(source) / "HookDll/Hook"
     project = hook / "Custom.vcxproj"
     tree = ET.parse(project)
@@ -31,6 +33,14 @@ def apply_overlay(source, context_reader=False):
                 raise ValueError(f"Unrecognized or repeated game-thread/worker seam: {name}")
             patched[name] = text.replace('#include "stdafx.h"',
                 '#include "stdafx.h"\n#include "LiveContextReader.h"').replace(anchor, anchor + "\n\t" + call)
+        if inventory_pump:
+            anchor='while ((g_hEvent != NULL) && (WaitForSingleObject(g_hEvent, INFINITE) == WAIT_OBJECT_0)) {'
+            if patched['dllmain.cpp'].count(anchor)!=1:
+                raise ValueError('Unrecognized worker wait seam')
+            patched['dllmain.cpp']=patched['dllmain.cpp'].replace('#include "LiveContextReader.h"',
+                '#include "LiveContextReader.h"\n#include "LiveReadPump.h"').replace(anchor,
+                'while (g_hEvent != NULL) {\n\t\t\tDWORD liveWait = WaitForSingleObject(g_hEvent, 10);\n'
+                '\t\t\tLiveReadPumpPoll();\n\t\t\tif (liveWait != WAIT_OBJECT_0) continue;')
     ET.register_namespace("", NS)
     group = ET.SubElement(root, "{" + NS + "}ItemGroup")
     unit = ET.SubElement(group, "{" + NS + "}ClCompile", Include="LiveIntegrationOverlay.cpp")
@@ -40,8 +50,14 @@ def apply_overlay(source, context_reader=False):
     if context_reader:
         unit = ET.SubElement(group, "{" + NS + "}ClCompile", Include="LiveContextReader.cpp")
         ET.SubElement(unit, "{" + NS + "}PrecompiledHeader").text = "NotUsing"
-        for name in ("LiveContextReaderCore.h", "LiveContextReader.h", "LiveContextReader.cpp"):
+        for name in ("LiveContextReaderCore.h", "LiveContextReader.h", "LiveContextReader.cpp", "LiveInventoryReaderCore.h"):
             shutil.copyfile(ROOT / "hook/live" / name, hook / name)
+        (hook/'LiveContextFeatures.h').write_text('#pragma once\n'+('#define GDIA_LIVE_INVENTORY_PUMP 1\n' if inventory_pump else ''),encoding='utf-8')
+        if inventory_pump:
+            for name in ('LiveReadPump.h','LiveReadPump.cpp','LiveReadWire.h'):
+                shutil.copyfile(ROOT/'hook/live'/name,hook/name)
+            unit=ET.SubElement(group,'{'+NS+'}ClCompile',Include='LiveReadPump.cpp')
+            ET.SubElement(unit,'{'+NS+'}PrecompiledHeader').text='NotUsing'
         # Generate the native handshake hashes from the canonical wire schemas.
         # The generated header stays in the isolated build copy.
         sys.path.insert(0, str(ROOT))
@@ -59,4 +75,4 @@ def apply_overlay(source, context_reader=False):
 
 
 if __name__ == "__main__":
-    apply_overlay(Path(sys.argv[1]), context_reader="--context-reader" in sys.argv[2:])
+    apply_overlay(Path(sys.argv[1]), context_reader="--context-reader" in sys.argv[2:], inventory_pump="--inventory-pump" in sys.argv[2:])

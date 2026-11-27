@@ -38,9 +38,11 @@ class GdiaController:
         self.bridge = bridge or BridgeClient(self.paths)
         self.characters = characters or CharacterRepository(self.paths.steam_root)
         self._process_checker = process_checker or any_process_named
-        # No game/hook build has qualified native telemetry yet. Empty allowlists fail closed.
+        # Only the statically qualified opt-in candidate can negotiate; native code
+        # independently gates exact Game/Engine hashes before exposing capabilities.
         self.integration = integration or IntegrationService(
-            PrivateFileTransport(self.paths.bridge_root / "integration-v2"), set(), set())
+            PrivateFileTransport(self.paths.bridge_root / "integration-v2"),
+            {"steam-219990-playtest-26655545"}, {"live-v2-reader-1"})
         self.policy = policy or PolicyEngine(Path(__file__).resolve().parents[1] / "policy/pet-cabalist.json")
         # Only a qualified snapshot/enrichment provider may be attached later.
         self._proposal_source = proposal_source

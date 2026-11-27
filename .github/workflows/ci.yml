@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: marius00/iagd
-          ref: b6f4e6f0fbb8f9b43d92af2f1380ef2a6f8eb1cb
+          ref: f677830c7c46115f66846dcc829dc322f523c427
           path: upstream/iagd
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:

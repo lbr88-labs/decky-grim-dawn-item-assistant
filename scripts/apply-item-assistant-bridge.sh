@@ -27,5 +27,7 @@ git -C "${upstream_root}" apply "${patch_file}"
 install -m 0644 \
     "${repo_root}/bridge/DeckyBridgeController.cs" \
     "${upstream_root}/IAGrim/UI/Controller/DeckyBridgeController.cs"
+install -m 0644 "${repo_root}/bridge/LiveIntegrationRelay.cs" "${upstream_root}/IAGrim/UI/Controller/LiveIntegrationRelay.cs"
+install -m 0644 "${repo_root}/bridge/LiveIntegrationFileServer.cs" "${upstream_root}/IAGrim/UI/Controller/LiveIntegrationFileServer.cs"
 
 echo "Applied Decky bridge to Item Assistant ${expected_commit}"

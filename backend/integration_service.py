@@ -118,11 +118,54 @@ class IntegrationService:
     def _read(self, domain, verb):
         with self._lock:
             self._capability(domain)
-            value = self._snapshot(self._exchange(verb, sessionId=self.manifest["sessionId"], domain=domain), domain)
+            try:
+                response = self._exchange(verb, sessionId=self.manifest["sessionId"], domain=domain)
+                if domain == "inventory" and isinstance(response, dict) and "pageIndex" in response:
+                    value = self._inventory_pages(response, verb)
+                else:
+                    value = self._snapshot(response, domain)
+            except ProtocolError:
+                self._cache.pop(domain, None)
+                self._needs_resync.add(domain)
+                self._blocked.add(domain)
+                raise
             self._cache[domain] = value
             self._needs_resync.discard(domain)
             self._blocked.discard(domain)
             return copy.deepcopy(value)
+
+    def _inventory_pages(self, first, verb):
+        """Commit only a complete, fresh, identity-consistent bounded snapshot."""
+        count = first.get("pageCount")
+        if type(count) is not int or not 1 <= count <= 16:
+            raise ProtocolError("resync_required")
+        assembled = None
+        header = None
+        values = []
+        response = first
+        for index in range(count):
+            if (not isinstance(response, dict) or set(response) != {"pageIndex", "pageCount", "snapshot"}
+                    or type(response["pageIndex"]) is not int or response["pageIndex"] != index
+                    or type(response["pageCount"]) is not int or response["pageCount"] != count):
+                raise ProtocolError("resync_required")
+            page = self._snapshot(response["snapshot"], "inventory")
+            metadata = {key: value for key, value in page.items() if key != "data"}
+            if header is None:
+                header = metadata
+                assembled = page
+            elif metadata != header:
+                raise ProtocolError("resync_required")
+            items = page["data"]["items"]
+            if len(items) > 16 or (index < count - 1 and len(items) != 16) or (count > 1 and not items):
+                raise ProtocolError("resync_required")
+            values.extend(items)
+            if len(values) > self.manifest["limits"]["maxItems"] or len({item["itemId"] for item in values}) != len(values):
+                raise ProtocolError("resync_required")
+            if index + 1 < count:
+                response = self._exchange(verb, sessionId=self.manifest["sessionId"], domain="inventory",
+                                          snapshotId=header["snapshotId"], pageIndex=index + 1)
+        assembled["data"] = {"items": values}
+        return self._snapshot(assembled, "inventory")
 
     def subscribe(self, domain, interval_ms):
         with self._lock:

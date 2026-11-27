@@ -6,6 +6,9 @@ namespace IAGrim.UI.Controller {
     internal sealed class LiveIntegrationRelay {
         private readonly string _session = Guid.NewGuid().ToString("D");
         private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly Dictionary<string,long> _ages=new(StringComparer.Ordinal);
+        private readonly Func<byte[],byte[]>? _forward;
+        public LiveIntegrationRelay(Func<byte[],byte[]>? forward=null) { _forward=forward; }
         private static readonly Dictionary<string, string> Schemas = new() {
             ["character"] = "877faf97704edc2efe6413d5b7013aa0d4ac7a40444f300d7ef4f8b8980acfad",
             ["context"] = "be9315288c45987a2199863d4df442effdded22b0799b7a2aad55b2623d323ec",
@@ -35,13 +38,29 @@ namespace IAGrim.UI.Controller {
                     at < 0 || now < at || now - at > 2000) return Failure(id, "stale");
                 if (!root.TryGetProperty("verb", out var verb) || verb.ValueKind != JsonValueKind.String)
                     return Failure(id, "invalid_schema");
-                // This skeleton accepts discovery only; no other verb reaches any game API.
-                if (verb.GetString() != "discover") return Failure(id, "unsupported_capability");
-                if (!names.Order().SequenceEqual(new[] { "createdAtMs", "protocol", "requestId", "verb" }.Order()))
-                    return Failure(id, "invalid_schema");
+                byte[]? packet=null;
+                if(_forward!=null)packet=Packet(root,id,at,verb.GetString()!);
+                else {
+                    if (verb.GetString() != "discover") return Failure(id, "unsupported_capability");
+                    if (!names.Order().SequenceEqual(new[] { "createdAtMs", "protocol", "requestId", "verb" }.Order()))return Failure(id,"invalid_schema");
+                }
+                foreach(var expired in _ages.Where(pair=>now>=pair.Value&&now-pair.Value>2000).Select(pair=>pair.Key).ToArray()){
+                    _seen.Remove(expired);_ages.Remove(expired);
+                }
                 if (_seen.Contains(id)) return Failure(id, "replay");
                 if (_seen.Count >= 64) return Failure(id, "backpressure");
-                _seen.Add(id);
+                _seen.Add(id);_ages[id]=at;
+                if(packet!=null){
+                    byte[] raw=_forward!(packet);
+                    if(raw.Length>65536)return Failure(id,"invalid_response");
+                    using var response=JsonDocument.Parse(raw,new JsonDocumentOptions{MaxDepth=16});
+                    var value=response.RootElement;Unique(value);
+                    if(value.ValueKind!=JsonValueKind.Object||value.GetProperty("protocol").GetInt32()!=2||
+                        value.GetProperty("requestId").GetString()!=id)return Failure(id,"invalid_response");
+                    bool ok=value.GetProperty("ok").GetBoolean();
+                    if(!value.EnumerateObject().Select(p=>p.Name).Order().SequenceEqual(new[]{"protocol","requestId","ok",ok?"result":"error"}.Order()))return Failure(id,"invalid_response");
+                    return Encoding.UTF8.GetString(raw);
+                }
                 return JsonSerializer.Serialize(new {
                     protocol = 2, requestId = id, ok = true,
                     result = new {
@@ -56,9 +75,48 @@ namespace IAGrim.UI.Controller {
                     }
                 });
             }
-            catch (Exception error) when (error is JsonException || error is InvalidOperationException || error is FormatException) {
+            catch(RelayFailure error){return Failure(id,error.Code);}
+            catch(TimeoutException){return Failure(id,"timeout");}
+            catch(IOException){return Failure(id,"not_ready");}
+            catch(UnauthorizedAccessException){return Failure(id,"not_ready");}
+            catch (Exception error) when (error is JsonException || error is InvalidOperationException || error is FormatException || error is KeyNotFoundException || error is OverflowException) {
                 return Failure(id, "invalid_schema");
             }
+        }
+
+        private sealed class RelayFailure(string code):Exception {public string Code{get;}=code;}
+        private static void Unique(JsonElement value){
+            if(value.ValueKind==JsonValueKind.Object){var seen=new HashSet<string>(StringComparer.Ordinal);foreach(var field in value.EnumerateObject()){
+                if(!seen.Add(field.Name))throw new RelayFailure("invalid_schema");Unique(field.Value);}}
+            else if(value.ValueKind==JsonValueKind.Array)foreach(var child in value.EnumerateArray())Unique(child);
+        }
+        private static byte[] Packet(JsonElement root,string id,long at,string verb){
+            Unique(root);string[] verbs={"discover","negotiate","snapshot","subscribe","poll","resync"};
+            string[] domains={"character","context","equipment","inventory","vendor"};
+            int code=Array.IndexOf(verbs,verb);if(code<0)throw new RelayFailure("unsupported_capability");
+            var expected=new List<string>{"protocol","requestId","createdAtMs","verb"};
+            string session="",snapshot="";int domain=1,interval=250,page=0;var hashes=new string[5];
+            if(code!=0){expected.Add("sessionId");session=root.GetProperty("sessionId").GetString()!;
+                if(!Guid.TryParseExact(session,"D",out var guid)||guid==Guid.Empty||guid.ToString("D")!=session)throw new RelayFailure("invalid_schema");}
+            if(code==1){expected.Add("schemaHashes");var input=root.GetProperty("schemaHashes");
+                if(input.ValueKind!=JsonValueKind.Object||!input.EnumerateObject().Select(p=>p.Name).Order().SequenceEqual(domains.Order()))throw new RelayFailure("invalid_schema");
+                for(int i=0;i<5;i++){hashes[i]=input.GetProperty(domains[i]).GetString()!;
+                    if(hashes[i].Length!=64||hashes[i].Any(c=>!((c>='0'&&c<='9')||(c>='a'&&c<='f'))))throw new RelayFailure("invalid_schema");}}
+            if(code==2||code==3||code==5){expected.Add("domain");domain=Array.IndexOf(domains,root.GetProperty("domain").GetString());
+                if(domain<0)throw new RelayFailure("unsupported_capability");}
+            if(code==3){expected.Add("intervalMs");interval=root.GetProperty("intervalMs").GetInt32();if(interval<250||interval>60000)throw new RelayFailure("rate_limit");}
+            if(root.TryGetProperty("pageIndex",out var pageValue)||root.TryGetProperty("snapshotId",out _)){
+                if((code!=2&&code!=5)||domain!=3)throw new RelayFailure("invalid_schema");
+                expected.Add("pageIndex");expected.Add("snapshotId");page=pageValue.GetInt32();snapshot=root.GetProperty("snapshotId").GetString()!;
+                if(page<1||page>15||!Guid.TryParseExact(snapshot,"D",out var token)||token==Guid.Empty||token.ToString("D")!=snapshot)throw new RelayFailure("invalid_schema");
+            }
+            if(!root.EnumerateObject().Select(p=>p.Name).Order().SequenceEqual(expected.Order()))throw new RelayFailure("invalid_schema");
+            using var output=new MemoryStream();using var writer=new BinaryWriter(output,Encoding.ASCII,true);
+            void Fixed(string text,int length){var bytes=Encoding.ASCII.GetBytes(text);if(bytes.Length>=length)throw new RelayFailure("invalid_schema");writer.Write(bytes);writer.Write(new byte[length-bytes.Length]);}
+            writer.Write(Encoding.ASCII.GetBytes("GDLIVE2\0"));writer.Write(2u);writer.Write((uint)code);writer.Write((uint)domain);writer.Write((uint)interval);writer.Write(at);
+            Fixed(id,37);Fixed(session,37);for(int i=0;i<5;i++)Fixed(hashes[i]??"",65);
+            writer.Write((uint)page);Fixed(snapshot,37);
+            return output.ToArray();
         }
 
         private static string Failure(string id, string code) => JsonSerializer.Serialize(new {

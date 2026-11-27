@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../bridge/LiveIntegrationRelay.cs" Link="LiveIntegrationRelay.cs" />
+    <Compile Include="../../bridge/LiveIntegrationFileServer.cs" Link="LiveIntegrationFileServer.cs" />
   </ItemGroup>
 </Project>
