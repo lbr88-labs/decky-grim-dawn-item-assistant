@@ -88,7 +88,8 @@ class PolicyEngine:
         reasons = []
         if (not value["complete"] or not value["record"] or not value["fingerprint"] or
                 not data["characterComplete"] or not data["storage"]["complete"] or
-                fact is None or not fact["complete"] or fact["fingerprint"] != value["fingerprint"]):
+                fact is None or not fact["complete"] or not fact["name"].strip() or
+                fact["fingerprint"] != value["fingerprint"]):
             reasons.append("incomplete_evidence")
         for flag in ("quest", "bound", "equipped", "locked"):
             if value["flags"][flag] is not False:

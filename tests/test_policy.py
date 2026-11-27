@@ -109,6 +109,21 @@ class PolicyTests(unittest.TestCase):
         data = bundle(); data["storage"]["items"][0]["stats"][0]["value"] = 999
         self.assertEqual(self.proposal(data)["classification"], "protected")
 
+    def test_blank_evidence_names_protect_inventory_and_cannot_prove_a_retained_copy(self):
+        for name in ("", " ", "\t\n", "\u2003"):
+            with self.subTest(name=repr(name)):
+                data = bundle()
+                for fact in data["evidence"]:
+                    fact["name"] = name
+                before = copy.deepcopy(data)
+                result = self.proposal(data)
+                self.assertEqual(result["classification"], "protected")
+                self.assertIn("incomplete_evidence", result["reasons"])
+                self.assertEqual(data, before)
+                # A named inventory copy still cannot rely on unnamed storage evidence.
+                data["evidence"][0]["name"] = "Ordinary armor"
+                self.assertEqual(self.proposal(data)["classification"], "keep")
+
     def test_only_or_best_copy_is_kept_and_bag_duplicates_keep_one(self):
         data = bundle(); data["storage"]["items"] = []; data["evidence"] = data["evidence"][:1]
         self.assertEqual(self.proposal(data)["classification"], "keep")
