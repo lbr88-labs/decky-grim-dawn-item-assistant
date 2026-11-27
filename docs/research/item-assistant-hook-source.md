@@ -7,8 +7,9 @@ The final outcome section at the end supersedes the historical local-only
 blocker and intermediate pending findings preserved below. This is a source
 build feasibility result, not approval to deploy or validation in the game.
 
-No later live-inventory or selling tasks may consume this investigation as a
-verified hook build. No hook was loaded, injected, deployed, or executed. Steam,
+Later tasks may consume this investigation only as proof that the pinned hook
+source can be rebuilt and inspected as an AMD64 DLL; it is not runtime or
+deployment qualification. No hook was loaded, injected, deployed, or executed. Steam,
 compatdata, installed files, running processes, and the active game were not
 accessed. All upstream acquisition and build attempts used `/tmp`.
 
