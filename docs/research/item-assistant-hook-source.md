@@ -177,3 +177,25 @@ project rejection. The full repository suite then ran 62 tests, 61 passing,
 with the existing absent-release-archive skip. This validates the verifier's
 fixture behavior, not a successful native rebuild. CI results follow when
 available.
+
+### Independent pinned release baseline
+
+During the authorized CI continuation, the official pinned installer was
+downloaded into `/tmp/live-inventory-GDItemAssistant-1.5.9816.11710.exe` and its
+SHA-256 was independently verified against `bridge/upstream.json`:
+`80c1d1bacc31f135597afb5a04f23b6754181a078a4ab5f7359be3382971081b`.
+It was **not executed**. Read-only extraction used innoextract 1.9 (OS package
+1.9-16 extracted under `/tmp`, not installed); the package hash was
+`99204438cd7fcce062a3ba35a11c266ff6c41e5f88b3d16a32b680c98bdcc996`.
+The installer contents were extracted into `/tmp/live-inventory-upstream-release`.
+
+`app/ItemAssistantHook_x64.dll` was inspected independently with `objdump -p`
+and the fixture-tested verifier, without loading it. Both identify an AMD64
+PE32+ DLL with zero exported functions, 13 imports, and no delay imports.
+Its SHA-256 is
+`96131c8b65d14890e80f786dea5a5ba2640089ccb8ba7c3fb87b5651d461d5b1`.
+The exact import list and acquisition metadata are preserved in
+`item-assistant-hook-release-pe.json`. The `originalDllSha256` in existing
+bridge metadata refers to the managed Item Assistant assembly, not this
+independently measured native hook hash. Neither the installer nor any of its
+extracted binaries is vendored in this repository.
