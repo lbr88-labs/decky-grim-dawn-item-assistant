@@ -48,6 +48,8 @@ jobs:
       - name: Build opt-in read-only Item Assistant relay
         shell: pwsh
         run: |
+          dotnet run --project tests/relay/RelayTests.csproj
+          if ($LASTEXITCODE -ne 0) { throw 'Windows relay/ACL regressions failed' }
           bash scripts/apply-item-assistant-bridge.sh "$env:RUNNER_TEMP/iagd-hook-source"
           if ($LASTEXITCODE -ne 0) { throw 'Bridge overlay failed' }
           dotnet build "$env:RUNNER_TEMP/iagd-hook-source/IAGrim-core.sln" -c Release --nologo

@@ -100,7 +100,9 @@ namespace IAGrim.UI.Controller {
                 if(!Guid.TryParseExact(session,"D",out var guid)||guid==Guid.Empty||guid.ToString("D")!=session)throw new RelayFailure("invalid_schema");}
             if(code==1){expected.Add("schemaHashes");var input=root.GetProperty("schemaHashes");
                 if(input.ValueKind!=JsonValueKind.Object||!input.EnumerateObject().Select(p=>p.Name).Order().SequenceEqual(domains.Order()))throw new RelayFailure("invalid_schema");
-                for(int i=0;i<5;i++){hashes[i]=input.GetProperty(domains[i]).GetString()!;
+                for(int i=0;i<5;i++){var hash=input.GetProperty(domains[i]);
+                    if(hash.ValueKind!=JsonValueKind.String)throw new RelayFailure("invalid_schema");
+                    hashes[i]=hash.GetString()!;
                     if(hashes[i].Length!=64||hashes[i].Any(c=>!((c>='0'&&c<='9')||(c>='a'&&c<='f'))))throw new RelayFailure("invalid_schema");}}
             if(code==2||code==3||code==5){expected.Add("domain");domain=Array.IndexOf(domains,root.GetProperty("domain").GetString());
                 if(domain<0)throw new RelayFailure("unsupported_capability");}

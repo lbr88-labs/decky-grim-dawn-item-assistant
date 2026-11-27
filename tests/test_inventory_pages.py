@@ -51,3 +51,38 @@ class InventoryPageTests(unittest.TestCase):
                 with self.assertRaises(ProtocolError):service.snapshot('inventory')
                 with self.assertRaises(ProtocolError) as error:service.cached('inventory')
                 self.assertEqual(error.exception.code,'resync_required')
+
+    def test_initial_and_continuation_compatibility_failures_invalidate_the_entire_session(self):
+        for code in ('session_mismatch','unsupported_build','schema_mismatch','protocol_mismatch'):
+            for failure_page in (0,1):
+                with self.subTest(code=code,page=failure_page):
+                    pages=Pages();original=pages.exchange
+                    def exchange(request):
+                        if request.get('domain')=='context':return Harness.exchange(pages,request)
+                        if request.get('domain')=='inventory' and request.get('pageIndex',0)==failure_page:
+                            return {'protocol':2,'requestId':request['requestId'],'ok':False,'error':{'code':code}}
+                        return original(request)
+                    pages.exchange=exchange;service=self.service(pages)
+                    service.snapshot('context');service.subscribe('context',250)
+                    with self.assertRaises(ProtocolError) as error:service.snapshot('inventory')
+                    self.assertEqual(error.exception.code,code)
+                    self.assertIsNone(service.manifest);self.assertEqual(service.subscriptions,{})
+                    for domain in ('context','inventory'):
+                        with self.assertRaises(ProtocolError) as error:service.cached(domain)
+                        self.assertEqual(error.exception.code,'not_ready')
+
+    def test_recoverable_page_failures_preserve_other_domain_state(self):
+        for code in ('resync_required','not_ready','timeout'):
+            with self.subTest(code=code):
+                pages=Pages();original=pages.exchange
+                def exchange(request):
+                    if request.get('domain')=='context':return Harness.exchange(pages,request)
+                    if request.get('pageIndex')==1:return {'protocol':2,'requestId':request['requestId'],'ok':False,'error':{'code':code}}
+                    return original(request)
+                pages.exchange=exchange;service=self.service(pages)
+                context=service.snapshot('context');subscription=service.subscribe('context',250)
+                with self.assertRaises(ProtocolError):service.snapshot('inventory')
+                self.assertEqual(service.cached('context'),context)
+                self.assertEqual(service.subscriptions,{subscription:'context'})
+                with self.assertRaises(ProtocolError) as error:service.cached('inventory')
+                self.assertEqual(error.exception.code,'resync_required')

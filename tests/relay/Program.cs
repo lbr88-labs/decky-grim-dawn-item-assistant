@@ -45,6 +45,11 @@ var paged=new LiveIntegrationRelay(packet=>{
 var pageRequest=JsonSerializer.Serialize(new{protocol=2,requestId=Guid.NewGuid().ToString("D"),createdAtMs=1000,verb="snapshot",
     sessionId=Guid.NewGuid().ToString("D"),domain="inventory",pageIndex=15,snapshotId="33333333-3333-3333-3333-333333333333"});
 Require(Parse(paged.Handle(pageRequest,1000)).GetProperty("error").GetProperty("code").GetString()=="resync_required");
+foreach(object? badHash in new object?[]{null,17,true,new object[0],new {value="bad"}}){
+    var hashes=new Dictionary<string,object?>{{"character",badHash},{"context",new string('a',64)},{"equipment",new string('a',64)},{"inventory",new string('a',64)},{"vendor",new string('a',64)}};
+    var malformed=JsonSerializer.Serialize(new{protocol=2,requestId=Guid.NewGuid().ToString("D"),createdAtMs=1000,verb="negotiate",sessionId=Guid.NewGuid().ToString("D"),schemaHashes=hashes});
+    Require(Parse(live.Handle(malformed,1000)).GetProperty("error").GetProperty("code").GetString()=="invalid_schema");
+}
 using(var directory=new TemporaryDirectory()) {
     var server=new LiveIntegrationFileServer(directory.Path,packet=>{
         string id=Encoding.ASCII.GetString(packet,32,36);
@@ -56,6 +61,32 @@ using(var directory=new TemporaryDirectory()) {
     var response=System.IO.Path.Combine(directory.Path,"responses",id+".json");
     Require(Parse(Encoding.UTF8.GetString(LivePrivateFiles.Read(response,65536))).GetProperty("requestId").GetString()==id);
     if(!OperatingSystem.IsWindows())Require((File.GetUnixFileMode(response)&(UnixFileMode)0x3f)==0);
+    string badId=Guid.NewGuid().ToString("D");
+    var nullHashes=new Dictionary<string,object?>{{"character",null},{"context",null},{"equipment",null},{"inventory",null},{"vendor",null}};
+    var badRequest=JsonSerializer.Serialize(new{protocol=2,requestId=badId,createdAtMs=1000,verb="negotiate",sessionId=Guid.NewGuid().ToString("D"),schemaHashes=nullHashes});
+    LivePrivateFiles.WriteAtomic(System.IO.Path.Combine(directory.Path,"requests",badId+".json"),Encoding.UTF8.GetBytes(badRequest));
+    Require(server.PollOnce(1000)==1);
+    Require(Parse(Encoding.UTF8.GetString(LivePrivateFiles.Read(System.IO.Path.Combine(directory.Path,"responses",badId+".json"),65536))).GetProperty("error").GetProperty("code").GetString()=="invalid_schema");
+    string healthyId=Guid.NewGuid().ToString("D");LivePrivateFiles.WriteAtomic(System.IO.Path.Combine(directory.Path,"requests",healthyId+".json"),Encoding.UTF8.GetBytes(Request("discover",healthyId)));
+    Require(server.PollOnce(1000)==1);
+    Require(Parse(Encoding.UTF8.GetString(LivePrivateFiles.Read(System.IO.Path.Combine(directory.Path,"responses",healthyId+".json"),65536))).GetProperty("error").GetProperty("code").GetString()=="not_ready");
+    LivePrivateFiles.RequireDirectory(directory.Path);
+    if(OperatingSystem.IsWindows()){
+        var unsafeFile=System.IO.Path.Combine(directory.Path,"requests",Guid.NewGuid().ToString("D")+".json");
+        LivePrivateFiles.WriteAtomic(unsafeFile,Encoding.UTF8.GetBytes(Request("discover",System.IO.Path.GetFileNameWithoutExtension(unsafeFile))));
+        SecurityFixtures.MakePermissive(unsafeFile);
+        bool refused=false;try{LivePrivateFiles.Read(unsafeFile,65536);}catch(IOException){refused=true;}Require(refused);
+        Require(server.PollOnce(1000)==0);
+        var requests=System.IO.Path.Combine(directory.Path,"requests");SecurityFixtures.MakePermissive(requests);
+        refused=false;try{server.PollOnce(1000);}catch(IOException){refused=true;}Require(refused);
+    }else{
+        File.SetUnixFileMode(System.IO.Path.Combine(directory.Path,"requests"),UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute|UnixFileMode.OtherRead);
+        bool refused=false;try{server.PollOnce(1000);}catch(IOException){refused=true;}Require(refused);
+    }
+}
+if(OperatingSystem.IsWindows())using(var directory=new TemporaryDirectory()){
+    Directory.CreateDirectory(directory.Path);SecurityFixtures.MakePermissive(directory.Path);
+    bool refused=false;try{using var server=new LiveIntegrationFileServer(directory.Path);}catch(IOException){refused=true;}Require(refused);
 }
 Console.WriteLine("relay: all assertions passed");
 

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
@@ -22,6 +23,7 @@ namespace IAGrim.UI.Controller {
             }});
         }
         public int PollOnce(long now){
+            RequireDirectories();
             int processed=0;
             foreach(var path in System.IO.Directory.EnumerateFiles(Path.Combine(_root,"requests"),"*.json").Take(4)){
                 var id=Path.GetFileNameWithoutExtension(path);
@@ -41,6 +43,7 @@ namespace IAGrim.UI.Controller {
             return processed;
         }
         private byte[] Exchange(byte[] packet){
+            RequireDirectories();
             string id=Encoding.ASCII.GetString(packet,32,36);
             var request=Path.Combine(_root,"native","requests",id+".bin");var response=Path.Combine(_root,"native","responses",id+".json");
             try{
@@ -53,6 +56,10 @@ namespace IAGrim.UI.Controller {
             }finally{File.Delete(request);File.Delete(response);}
         }
         public void Dispose(){_stop.Cancel();_task?.Wait(TimeSpan.FromSeconds(2));_stop.Dispose();}
+        private void RequireDirectories(){
+            foreach(string directory in new[]{_root,Path.Combine(_root,"requests"),Path.Combine(_root,"responses"),
+                Path.Combine(_root,"native"),Path.Combine(_root,"native","requests"),Path.Combine(_root,"native","responses")})LivePrivateFiles.RequireDirectory(directory);
+        }
     }
 
     internal static class LivePrivateFiles {
@@ -64,8 +71,9 @@ namespace IAGrim.UI.Controller {
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]private static extern bool CreateDirectory(string path,ref SecurityAttributes attributes);
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]private static extern SafeFileHandle CreateFile(string path,uint access,uint share,ref SecurityAttributes attributes,uint creation,uint flags,IntPtr template);
         [DllImport("libc",SetLastError=true)]private static extern int open(string path,int flags);
+        [SupportedOSPlatform("windows")]
         private static SecurityAttributes Private(out IntPtr descriptor){
-            if(!ConvertStringSecurityDescriptorToSecurityDescriptor("D:P(A;;FA;;;OW)",1,out descriptor,out _))throw new IOException("Private ACL unavailable");
+            if(!ConvertStringSecurityDescriptorToSecurityDescriptor(LiveWindowsSecurity.CreationSddl(),1,out descriptor,out _))throw new IOException("Private ACL unavailable");
             return new SecurityAttributes{Length=Marshal.SizeOf<SecurityAttributes>(),Descriptor=descriptor,Inherit=false};
         }
         internal static void Plain(string path){
@@ -83,11 +91,18 @@ namespace IAGrim.UI.Controller {
                 }finally{LocalFree(descriptor);}}
                 else System.IO.Directory.CreateDirectory(path,DirectoryMode);
             }
+            RequireDirectory(path);
+        }
+        internal static void RequireDirectory(string path){
             Plain(path);
-            if(!OperatingSystem.IsWindows()&&(File.GetUnixFileMode(path)&(UnixFileMode)0x3f)!=0)throw new IOException("Directory is not private");
+            if(OperatingSystem.IsWindows()){
+                var attributes=Private(out var descriptor);SafeFileHandle handle;
+                try{handle=CreateFile(path,0x00020080,7,ref attributes,3,0x02200000,IntPtr.Zero);}finally{LocalFree(descriptor);}
+                using(handle)LiveWindowsSecurity.Require(handle,true);
+            }else if((File.GetAttributes(path)&FileAttributes.Directory)==0||(File.GetUnixFileMode(path)&(UnixFileMode)0x3f)!=0)throw new IOException("Directory is not private");
         }
         internal static byte[] Read(string path,int maximum){
-            Plain(path);SafeFileHandle handle;
+            Plain(path);RequireDirectory(Path.GetDirectoryName(path)!);SafeFileHandle handle;
             if(OperatingSystem.IsWindows()){
                 var attributes=Private(out var descriptor);try{handle=CreateFile(path,0x80000000,0,ref attributes,3,0x00200000,IntPtr.Zero);}finally{LocalFree(descriptor);}
             }else{
@@ -95,18 +110,19 @@ namespace IAGrim.UI.Controller {
                 int descriptor=open(path,0x20000|0x800);if(descriptor<0)throw new IOException("Cannot open private file");handle=new SafeFileHandle((IntPtr)descriptor,true);
             }
             using(handle)using(var stream=new FileStream(handle,FileAccess.Read)){
+                if(OperatingSystem.IsWindows())LiveWindowsSecurity.Require(handle,false);
                 if(!stream.CanSeek||stream.Length<=0||stream.Length>maximum)throw new IOException("Invalid file bounds/type");
                 var result=new byte[(int)stream.Length];stream.ReadExactly(result);if(stream.ReadByte()!=-1)throw new IOException("File grew");return result;
             }
         }
         internal static void WriteAtomic(string path,byte[] bytes){
             if(bytes.Length==0||bytes.Length>65536)throw new IOException("Payload bound");
-            var parent=Path.GetDirectoryName(path)!;Plain(parent);string temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            var parent=Path.GetDirectoryName(path)!;RequireDirectory(parent);string temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
                 if(OperatingSystem.IsWindows()){
                     var attributes=Private(out var descriptor);SafeFileHandle handle;
-                    try{handle=CreateFile(temporary,0x40000000,0,ref attributes,1,0x80,IntPtr.Zero);}finally{LocalFree(descriptor);}
-                    using(handle)using(var stream=new FileStream(handle,FileAccess.Write)){stream.Write(bytes);stream.Flush(true);}
+                    try{handle=CreateFile(temporary,0x40020080,0,ref attributes,1,0x80,IntPtr.Zero);}finally{LocalFree(descriptor);}
+                    using(handle)using(var stream=new FileStream(handle,FileAccess.Write)){LiveWindowsSecurity.Require(handle,false);stream.Write(bytes);stream.Flush(true);}
                 }else{
                     using var stream=new FileStream(temporary,new FileStreamOptions{Mode=System.IO.FileMode.CreateNew,Access=FileAccess.Write,Share=FileShare.None,UnixCreateMode=FileMode});
                     stream.Write(bytes);stream.Flush(true);

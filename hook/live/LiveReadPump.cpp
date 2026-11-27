@@ -1,5 +1,6 @@
 #include "LiveReadPump.h"
 #include "LiveContextReader.h"
+#include "LivePrivateWindows.h"
 #include <Windows.h>
 #include <sddl.h>
 #include <objbase.h>
@@ -9,7 +10,7 @@
 #include <cstdio>
 namespace {
 using namespace gdia::live;
-std::wstring root;
+std::wstring root,integrationRoot;
 std::string sessionId,subscriptionId;
 std::array<std::string,5> schemas;
 std::mutex queueMutex;
@@ -26,24 +27,32 @@ bool PlainPath(const std::wstring& path){
         if(flags==INVALID_FILE_ATTRIBUTES||(flags&FILE_ATTRIBUTE_REPARSE_POINT))return false;
     }return true;
 }
+bool PrivateRoot(){
+    for(const auto& path:{integrationRoot,integrationRoot+L"\\requests",integrationRoot+L"\\responses",root,root+L"\\requests",root+L"\\responses"})
+        if(!PlainPath(path)||!PrivateWindowsDirectory(path))return false;
+    return true;
+}
 bool WritePrivate(const std::wstring& path,const std::string& bytes){
     PSECURITY_DESCRIPTOR descriptor=nullptr;
-    if(!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;FA;;;OW)",SDDL_REVISION_1,&descriptor,nullptr))return false;
+    if(!PrivateWindowsDescriptor(descriptor))return false;
     SECURITY_ATTRIBUTES security={sizeof security,descriptor,FALSE};
-    HANDLE file=CreateFileW(path.c_str(),GENERIC_WRITE,0,&security,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    HANDLE file=CreateFileW(path.c_str(),GENERIC_WRITE|READ_CONTROL|FILE_READ_ATTRIBUTES,0,&security,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
     LocalFree(descriptor);if(file==INVALID_HANDLE_VALUE)return false;
-    DWORD written=0;bool ok=WriteFile(file,bytes.data(),static_cast<DWORD>(bytes.size()),&written,nullptr)&&written==bytes.size()&&FlushFileBuffers(file);
+    DWORD written=0;bool ok=PrivateWindowsHandle(file,false)&&WriteFile(file,bytes.data(),static_cast<DWORD>(bytes.size()),&written,nullptr)&&written==bytes.size()&&FlushFileBuffers(file);
     CloseHandle(file);if(!ok)DeleteFileW(path.c_str());return ok;
 }
 }
 void LiveReadPumpInitialize(const std::string& session,const std::array<std::string,5>& hashes){
+    initialized.store(false,std::memory_order_release);
     wchar_t path[32768];DWORD size=GetEnvironmentVariableW(L"GDIA_LIVE_INTEGRATION_ROOT",path,32768);
     if(!size||size>=32768)return;std::wstring candidate(path);
-    if(candidate.size()<4||candidate[1]!=L':'||!PlainPath(candidate+L"\\native\\requests")||!PlainPath(candidate+L"\\native\\responses"))return;
-    sessionId=session;schemas=hashes;root=candidate+L"\\native";initialized.store(true,std::memory_order_release);
+    if(candidate.size()<4||candidate[1]!=L':')return;
+    integrationRoot=candidate;root=candidate+L"\\native";if(!PrivateRoot())return;
+    sessionId=session;schemas=hashes;initialized.store(true,std::memory_order_release);
 }
 void LiveReadPumpPoll(){
-    if(!initialized.load(std::memory_order_acquire)||!PlainPath(root))return;
+    if(!initialized.load(std::memory_order_acquire))return;
+    if(!PrivateRoot()){initialized.store(false,std::memory_order_release);return;}
     std::deque<std::pair<std::string,std::string>> completed;
     {std::lock_guard<std::mutex> lock(queueMutex);completed.swap(outgoing);}
     for(const auto& response:completed){
@@ -57,9 +66,11 @@ void LiveReadPumpPoll(){
         if(++scanned>16)break;
         if(entry.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)||entry.nFileSizeHigh||entry.nFileSizeLow!=sizeof(WireRequest))continue;
         std::wstring name(entry.cFileName);if(name.size()!=40)continue;
-        std::string id(name.begin(),name.begin()+36);if(!WireId(id.c_str()))continue;
+        std::string id;bool ascii=true;for(unsigned index=0;index<36;++index){if(name[index]>127){ascii=false;break;}id+=static_cast<char>(name[index]);}
+        if(!ascii||!WireId(id.c_str()))continue;
         const auto path=root+L"\\requests\\"+name;
         HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);if(file==INVALID_HANDLE_VALUE)continue;
+        if(!PrivateWindowsHandle(file,false)){CloseHandle(file);continue;}
         BY_HANDLE_FILE_INFORMATION info={};WireRequest wire={};DWORD read=0;
         bool ok=GetFileInformationByHandle(file,&info)&&!(info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)&&
             !info.nFileSizeHigh&&info.nFileSizeLow==sizeof wire&&ReadFile(file,&wire,sizeof wire,&read,nullptr)&&read==sizeof wire;

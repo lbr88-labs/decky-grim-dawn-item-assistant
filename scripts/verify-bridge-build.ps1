@@ -10,10 +10,10 @@ if (-not (Test-Path $dll)) {
     throw "Missing patched IAGrim.dll"
 }
 
-$text = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($dll))
-if (-not $text.Contains("Decky item transfer bridge started")) {
-    throw "Bridge marker missing"
-}
+# CLI #US entries are compressed-length-prefixed and need not start at an even
+# file offset. Decoding the whole image as aligned UTF-16 can miss a real marker.
+python "$PSScriptRoot/verify_bridge_marker.py" $dll
+if ($LASTEXITCODE -ne 0) { throw 'Bridge marker missing or unreadable' }
 
 # These project assemblies in the official Item Assistant installation all use
 # assembly version 1.0.0.0. Global MSBuild version properties alter every

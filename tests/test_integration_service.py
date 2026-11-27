@@ -103,7 +103,6 @@ class IntegrationServiceTests(unittest.TestCase):
         self.assert_code("invalid_schema", self.service.connect)
 
     def test_snapshots_validate_opaque_identity_freshness_and_exact_schema(self):
-        self.service.connect()
         for field, value, code in (("sessionId", str(uuid.uuid4()), "session_mismatch"),
                                    ("characterId", "0x12345678", "invalid_schema"),
                                    ("capturedAtMs", -2000, "stale"),
@@ -111,6 +110,7 @@ class IntegrationServiceTests(unittest.TestCase):
                                    ("generation", True, "invalid_schema"),
                                    ("address", "0x1234", "invalid_schema")):
             with self.subTest(field=field):
+                self.service.connect()
                 self.transport.next_snapshot = snapshot()
                 self.transport.next_snapshot[field] = value
                 self.assert_code(code, lambda: self.service.snapshot("context"))

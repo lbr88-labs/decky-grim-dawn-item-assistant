@@ -179,7 +179,7 @@ private:
         if(request.pageIndex>=result.pageCount)return Failure(Error::ResyncRequired);
         result.pageIndex=request.pageIndex;result.snapshot=inventorySnapshot_;
         const auto begin=inventorySnapshot_.inventory.begin()+request.pageIndex*16;
-        const auto end=inventorySnapshot_.inventory.begin()+std::min(inventorySnapshot_.inventory.size(),static_cast<std::size_t>((request.pageIndex+1)*16));
+        const auto end=inventorySnapshot_.inventory.begin()+(std::min)(inventorySnapshot_.inventory.size(),static_cast<std::size_t>((request.pageIndex+1)*16));
         result.snapshot.inventory.assign(begin,end);nextPage_=request.pageIndex+1;return result;
     }
     void Overflow() { queue_.clear(); queue_.push_back(Event{true, {}}); needsResync_ = true; }

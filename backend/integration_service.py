@@ -124,10 +124,11 @@ class IntegrationService:
                     value = self._inventory_pages(response, verb)
                 else:
                     value = self._snapshot(response, domain)
-            except ProtocolError:
-                self._cache.pop(domain, None)
-                self._needs_resync.add(domain)
-                self._blocked.add(domain)
+            except ProtocolError as error:
+                if not self._invalidate_compatibility(error):
+                    self._cache.pop(domain, None)
+                    self._needs_resync.add(domain)
+                    self._blocked.add(domain)
                 raise
             self._cache[domain] = value
             self._needs_resync.discard(domain)
@@ -166,6 +167,16 @@ class IntegrationService:
                                           snapshotId=header["snapshotId"], pageIndex=index + 1)
         assembled["data"] = {"items": values}
         return self._snapshot(assembled, "inventory")
+
+    def _invalidate_compatibility(self, error):
+        if error.code not in {"session_mismatch", "unsupported_build", "schema_mismatch", "protocol_mismatch"}:
+            return False
+        self.manifest = None
+        self.subscriptions.clear()
+        self._cache.clear()
+        self._needs_resync = set(DOMAIN_SCHEMAS)
+        self._blocked = set(DOMAIN_SCHEMAS)
+        return True
 
     def subscribe(self, domain, interval_ms):
         with self._lock:
@@ -220,9 +231,7 @@ class IntegrationService:
                 self._blocked.update(self._cache)
                 self._blocked.update(self.subscriptions.values())
                 self._cache.clear()
-                if error.code in {"session_mismatch", "unsupported_build", "schema_mismatch", "protocol_mismatch"}:
-                    self.manifest = None
-                    self.subscriptions.clear()
+                self._invalidate_compatibility(error)
                 raise
             return copy.deepcopy(events)
 
