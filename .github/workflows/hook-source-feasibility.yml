@@ -1,0 +1,45 @@
+name: Isolated hook source feasibility
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-hook:
+    if: github.ref == 'refs/heads/feature/live-inventory-selling'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check verifier fixtures
+        shell: bash
+        run: python3 -m unittest tests.test_hook_source -v
+      - name: Acquire exact upstream source and verify tag
+        shell: bash
+        run: |
+          git -c core.autocrlf=false clone --no-checkout https://github.com/marius00/iagd.git "$RUNNER_TEMP/iagd-hook-source"
+          git -C "$RUNNER_TEMP/iagd-hook-source" config core.autocrlf false
+          git -C "$RUNNER_TEMP/iagd-hook-source" checkout --detach f677830c7c46115f66846dcc829dc322f523c427
+          test "$(git -C "$RUNNER_TEMP/iagd-hook-source" rev-parse refs/tags/1.5.9816.11710^{commit})" = f677830c7c46115f66846dcc829dc322f523c427
+      - name: Rebuild source dependencies and native x64 hook
+        shell: bash
+        run: bash scripts/verify-hook-source.sh "$RUNNER_TEMP/iagd-hook-source" "$RUNNER_TEMP/hook-evidence"
+      - name: Upload isolated build and evidence (also on failure)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hook-source-feasibility-${{ github.run_id }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/hook-evidence/*.txt
+            ${{ runner.temp }}/hook-evidence/*.json
+            ${{ runner.temp }}/hook-evidence/*.binlog
+            ${{ runner.temp }}/hook-evidence/*.vcxproj
+            ${{ runner.temp }}/hook-evidence/*.cmd
+            ${{ runner.temp }}/hook-evidence/LICENSE-*
+            ${{ runner.temp }}/hook-evidence/ItemAssistantHook_x64.dll

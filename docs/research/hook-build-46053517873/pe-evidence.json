@@ -1,0 +1,25 @@
+{
+  "machine": "0x8664",
+  "peMagic": "0x20b",
+  "isDll": true,
+  "imports": [
+    "api-ms-win-crt-convert-l1-1-0.dll",
+    "api-ms-win-crt-filesystem-l1-1-0.dll",
+    "api-ms-win-crt-heap-l1-1-0.dll",
+    "api-ms-win-crt-runtime-l1-1-0.dll",
+    "api-ms-win-crt-stdio-l1-1-0.dll",
+    "api-ms-win-crt-string-l1-1-0.dll",
+    "api-ms-win-crt-time-l1-1-0.dll",
+    "kernel32.dll",
+    "msvcp140.dll",
+    "ole32.dll",
+    "shell32.dll",
+    "user32.dll",
+    "vcruntime140.dll",
+    "vcruntime140_1.dll"
+  ],
+  "delayImports": [],
+  "exportFunctionCount": 0,
+  "exports": [],
+  "sha256": "55f743a43e99f7d36db91f47228792469a6d08033fa50de09b35a3930fc1b2e5"
+}

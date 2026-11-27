@@ -1,7 +1,11 @@
 # Item Assistant hook-source feasibility
 
-Date: 2026-11-27. **PENDING CI: source provenance established; an isolated x64
-rebuild has not yet been proven. Phase zero does not yet pass.**
+Date: 2026-11-27. **PASSED: exact pinned source located and an isolated AMD64
+native build verified in Windows CI run 46053517873.**
+
+The final outcome section at the end supersedes the historical local-only
+blocker and intermediate pending findings preserved below. This is a source
+build feasibility result, not approval to deploy or validation in the game.
 
 No later live-inventory or selling tasks may consume this investigation as a
 verified hook build. No hook was loaded, injected, deployed, or executed. Steam,
@@ -199,3 +203,108 @@ The exact import list and acquisition metadata are preserved in
 bridge metadata refers to the managed Item Assistant assembly, not this
 independently measured native hook hash. Neither the installer nor any of its
 extracted binaries is vendored in this repository.
+
+## Final outcome: phase zero passed
+
+[Windows run 46053517873](https://github.com/lbr88-labs/decky-grim-dawn-item-assistant/actions/runs/46053517873)
+completed **success** on source-build harness commit
+`46703e9cbf7ced4cfe8ec7969a4040b1f74a2006`; the native step ran from
+19:00:26 to 19:02:40 UTC on 2026-11-27. The
+[build artifact and evidence](https://github.com/lbr88-labs/decky-grim-dawn-item-assistant/actions/runs/46053517873/artifacts/15225626232)
+contains the DLL, dumpbin headers/exports/imports/dependents, build transcript,
+MSBuild binary log, transformed build-only project, licenses, dependency graph,
+and build-input hashes. Artifact retention is 14 days. Durable text/JSON
+records are committed under `hook-build-46053517873/`; no binaries are vendored.
+
+The successful command was:
+
+```bash
+bash scripts/verify-hook-source.sh "$RUNNER_TEMP/iagd-hook-source" "$RUNNER_TEMP/hook-evidence"
+```
+
+The verifier first checks the pinned project hash, exact commit and clean source
+checkout. It uses a new output directory and builds a copy of `HookDll`, deletes
+the prebuilt Detours library from that copy, rebuilds Detours with
+`nmake.exe /nologo DETOURS_TARGET_PROCESSOR=X64`, and builds Boost from source:
+
+```text
+cmd.exe /d /c bootstrap.bat vc143
+b2.exe toolset=msvc-14.3 address-model=64 variant=release link=static runtime-link=shared threading=multi cxxstd=14 --with-filesystem --with-system --with-thread --with-date_time --with-chrono --with-atomic -j2 stage
+MSBuild.exe <build-copy>/HookDll/Hook/Custom.vcxproj -t:Rebuild -m:2 -nologo -p:Configuration=Release -p:Platform=x64 -p:PlatformToolset=v143 -p:VCToolsVersion=14.44.35207 -p:WindowsTargetPlatformVersion=10.0.26100.0 -p:UserRootDir=<output>/empty-user/ -p:OutDir=<output>/out/ -p:IntDir=<output>/obj/ -bl:<output>/hook-build.binlog
+```
+
+Each command returned zero. Developer-machine include/library paths are
+replaced only in the copied project with the source-built Boost/Detours paths
+and selected compiler/SDK defaults. User property sheets are disabled. The
+actual upstream C++ sources are unchanged. The final Boost source input is the
+[official 1.78.0 ZIP](https://archives.boost.io/release/1.78.0/source/boost_1_78_0.zip.json),
+SHA-256 `f22143b5528e081123c3c5ed437e92f648fe69748e95fa6e2bd41484e2986cc3`.
+Native 7-Zip extraction took about 24 seconds, with 300-second download and
+extraction bounds. The extractor executable hash is recorded with the inputs.
+
+| Verified input/property | Result |
+| --- | --- |
+| Runner image | Windows 2022, `20261123.376.1` |
+| Visual Studio / MSBuild | `17.14.37906.3` / `17.14.60.43110` |
+| Toolset / compiler | v143, VCTools `14.44.35207`, compiler `19.44.35230` |
+| SDK | `10.0.26100.0` |
+| Compiler SHA-256 | `e87e78b3ef6580b75aebda843f8a22e874612d9f766344046551399f898eb226` |
+| Linker SHA-256 | `49a5df25c3182a22684375b1d62a025016deffccea247894fe5ca2c85610c6a6` |
+| Source-built Detours SHA-256 | `5d032b60762e930de7ee950189b3c02fecc8d493d4346ce413df5d5657d740a3` |
+| Rebuilt hook SHA-256 | `55f743a43e99f7d36db91f47228792469a6d08033fa50de09b35a3930fc1b2e5` |
+| PE machine / optional header | `0x8664` AMD64 / `0x20b` PE32+, DLL flag set |
+| Exported symbols / ordinal-only exports | None / none |
+| Delay imports | None |
+
+The rebuilt DLL has the pinned release's exact 13 imported DLL names listed in
+`item-assistant-hook-release-pe.json`, plus `vcruntime140_1.dll` from the explicit
+v140-to-v143 retarget. The complete 14-name list is in
+`hook-build-46053517873/pe-evidence.json`. No Boost or Detours DLL is required.
+`dependency-closure.json` records the resolved/hashes-checked MSVC runtime
+closure through `msvcp140.dll`, `vcruntime140.dll`, and `vcruntime140_1.dll`,
+stopping explicitly at Windows system DLLs and API-set contracts. The known
+dynamic game/engine modules and optional `dbghelp.dll` are recorded separately;
+they were not loaded or inspected against the active game. Local independent
+`sha256sum`, `objdump -f`, and the fixture-tested PE inspector reproduced the
+uploaded artifact hash and AMD64/PE32+ result.
+
+The build had zero errors and two upstream warnings: STL4038 (`<filesystem>`
+under the project's pre-C++17 mode) and C4267 (size_t-to-unsigned conversion in
+`OnDemandSeedInfo.cpp:415`). These were not hidden or altered in this research.
+Byte identity with the release is not claimed: the compiler is explicitly
+retargeted, source embeds build date/time, and build paths/tool inputs differ.
+GitHub's hosted image label is mutable; its observed identity and tool hashes
+are preserved. Runtime compatibility and the extra CRT requirement remain
+future deployment checks, not proven by compilation.
+
+### CI iteration and final verification
+
+| Run | Result / evidence |
+| --- | --- |
+| `46050786507` | Fixture launcher selected ambiguous Windows `bash`; fixed to explicit Git Bash. |
+| `46050960856` | vcvars nested quoting failed before compilation; fixed using isolated batch file. |
+| `46051099269` | Fail-closed SDK equality check; fixed SDK to documented positional argument. |
+| `46051321070` | Detours built; MSYS tar misread `D:` as remote host; selected native extractor. |
+| `46051513225` | Cancelled after 15 minutes; transcript proved Windows tar stalled extracting Boost. |
+| `46053517873` | Success: checksum-pinned ZIP/native 7-Zip, source dependencies and x64 hook rebuilt and verified. |
+
+GitHub rejected the new workflow filename with HTTP 404 because it was absent
+from the default branch. With explicit authorization, the manual-only,
+feature-ref-gated native workflow temporarily occupied registered `ci.yml` on
+this feature branch. It was dispatched through workflow ID `338698435` with
+`ref=feature/live-inventory-selling`; main was untouched. Ordinary `ci.yml` is
+now restored, and the native workflow is retained as
+`.github/workflows/hook-source-feasibility.yml`. Reusing this registration
+workaround is necessary for dispatch before that filename exists on the default
+branch. No merge, release, deployment or injection was performed.
+
+TDD observed eight resumed fixture failures before verifier implementation,
+then eight passing tests. Two runtime-closure tests then failed on the missing
+CLI behavior before implementation, followed by all ten passing. Windows run 6
+also passed all ten fixtures. Final `python3 -m unittest discover -v` returned
+zero: **64 tests, 63 passed, one existing absent-release-archive skip**. A
+transient bridge-workflow text-contract failure caused by the temporary CI
+replacement was resolved by restoring ordinary CI; no test was weakened.
+`bash -n scripts/verify-hook-source.sh` and `git diff --check` passed. No work on
+Task 2 or later was started, and no installed game/Item Assistant files,
+compatdata, Steam client state, running processes, or active game were accessed.

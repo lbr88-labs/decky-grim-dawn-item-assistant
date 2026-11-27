@@ -1,0 +1,26 @@
+[
+  {
+    "Path": "D:\\a\\_temp\\hook-evidence\\boost_1_78_0\\stage\\lib\\libboost_atomic-vc143-mt-x64-1_78.lib",
+    "Hash": "934D0EF2168C1BA3CAB85F897F1AD88F0403D5C817187182349AF25D439A80A9"
+  },
+  {
+    "Path": "D:\\a\\_temp\\hook-evidence\\boost_1_78_0\\stage\\lib\\libboost_chrono-vc143-mt-x64-1_78.lib",
+    "Hash": "AC1E4CBAA0CC23974FB83C84548C4F6985BFA5235979933B2706F17B172E759C"
+  },
+  {
+    "Path": "D:\\a\\_temp\\hook-evidence\\boost_1_78_0\\stage\\lib\\libboost_date_time-vc143-mt-x64-1_78.lib",
+    "Hash": "91230D9BE11C7CCA192C912AD8FADD1957FC5CD6FD05B6900F26D3145AAD3590"
+  },
+  {
+    "Path": "D:\\a\\_temp\\hook-evidence\\boost_1_78_0\\stage\\lib\\libboost_filesystem-vc143-mt-x64-1_78.lib",
+    "Hash": "A03044FCECB34C85670F9E20429437EEE4AF6FDF291F6A97EE58344EAB1632B7"
+  },
+  {
+    "Path": "D:\\a\\_temp\\hook-evidence\\boost_1_78_0\\stage\\lib\\libboost_system-vc143-mt-x64-1_78.lib",
+    "Hash": "88B6957EF81F0E774355F2942DC0B6787B3035C5986F1CA0F09C56DD1B9F60BE"
+  },
+  {
+    "Path": "D:\\a\\_temp\\hook-evidence\\boost_1_78_0\\stage\\lib\\libboost_thread-vc143-mt-x64-1_78.lib",
+    "Hash": "9F363FE23528F7013B535186246ADDBDCD41FBAD08F1601D40AA4179E6692F27"
+  }
+]

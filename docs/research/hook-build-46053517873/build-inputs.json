@@ -1,0 +1,22 @@
+{
+  "sourceCommit": "f677830c7c46115f66846dcc829dc322f523c427",
+  "sourceTag": "1.5.9816.11710",
+  "runnerImage": "win22",
+  "runnerImageVersion": "20261123.376.1",
+  "visualStudio": "17.14.37906.3",
+  "platformToolset": "v143",
+  "vcToolsVersion": "14.44.35207",
+  "windowsSdkVersion": "10.0.26100.0\\",
+  "compilerPath": "C:\\Program Files\\Microsoft Visual Studio\\2022\\Enterprise\\VC\\Tools\\MSVC\\14.44.35207\\bin\\HostX64\\x64\\cl.exe",
+  "compilerSha256": "e87e78b3ef6580b75aebda843f8a22e874612d9f766344046551399f898eb226",
+  "linkerSha256": "49a5df25c3182a22684375b1d62a025016deffccea247894fe5ca2c85610c6a6",
+  "msbuildPath": "C:\\Program Files\\Microsoft Visual Studio\\2022\\Enterprise\\\\MSBuild\\Current\\Bin\\amd64\\MSBuild.exe",
+  "boostVersion": "1.78.0",
+  "boostUrl": "https://archives.boost.io/release/1.78.0/source/boost_1_78_0.zip",
+  "boostSha256": "f22143b5528e081123c3c5ed437e92f648fe69748e95fa6e2bd41484e2986cc3",
+  "detoursVersion": "4.0.1",
+  "configuration": "Release|x64",
+  "note": "Explicit v140 to v143 retarget; no source-code changes or byte-identity claim.",
+  "extractorPath": "C:\\Program Files/7-Zip/7z.exe",
+  "extractorSha256": "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76"
+}

@@ -1,0 +1,127 @@
+{
+  "boundary": "Windows system DLLs/API-set contracts; static MSVC runtime closure",
+  "nodes": {
+    "ItemAssistantHook_x64.dll": {
+      "kind": "hook",
+      "sha256": "55f743a43e99f7d36db91f47228792469a6d08033fa50de09b35a3930fc1b2e5",
+      "imports": [
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "kernel32.dll",
+        "msvcp140.dll",
+        "ole32.dll",
+        "shell32.dll",
+        "user32.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll"
+      ]
+    },
+    "api-ms-win-crt-convert-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-filesystem-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-heap-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-runtime-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-stdio-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-string-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-time-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "kernel32.dll": {
+      "kind": "windows-system-boundary",
+      "path": "C:\\Windows\\System32\\kernel32.dll",
+      "sha256": "0e4ee4797cf4cf19999be4ee4dd89c1fc928c8641c76db37a3340be57ebede00"
+    },
+    "msvcp140.dll": {
+      "kind": "msvc-runtime",
+      "sha256": "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685",
+      "imports": [
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-environment-l1-1-0.dll",
+        "api-ms-win-crt-filesystem-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-time-l1-1-0.dll",
+        "api-ms-win-crt-utility-l1-1-0.dll",
+        "kernel32.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll"
+      ]
+    },
+    "api-ms-win-crt-environment-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-locale-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-math-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "api-ms-win-crt-utility-l1-1-0.dll": {
+      "kind": "windows-api-set-contract"
+    },
+    "vcruntime140.dll": {
+      "kind": "msvc-runtime",
+      "sha256": "eb1ee979bf02324712346e5bdbfc59c785388bc50d18cc2688aae4b0734915a0",
+      "imports": [
+        "api-ms-win-crt-convert-l1-1-0.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-stdio-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "kernel32.dll"
+      ]
+    },
+    "vcruntime140_1.dll": {
+      "kind": "msvc-runtime",
+      "sha256": "a14b4a42a2c6df04d6d53a8340816023d953406f7f3d94996c7cab30c414ff63",
+      "imports": [
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "kernel32.dll",
+        "vcruntime140.dll"
+      ]
+    },
+    "ole32.dll": {
+      "kind": "windows-system-boundary",
+      "path": "C:\\Windows\\System32\\ole32.dll",
+      "sha256": "4ba33351f679c8c9147b543b0eefac2a31b59bb9e4603f7c88ad0307c696017c"
+    },
+    "shell32.dll": {
+      "kind": "windows-system-boundary",
+      "path": "C:\\Windows\\System32\\shell32.dll",
+      "sha256": "c834ed290aab76a0e3badda6d2206f7188205726ba71ac01dd83c69536c3fa05"
+    },
+    "user32.dll": {
+      "kind": "windows-system-boundary",
+      "path": "C:\\Windows\\System32\\user32.dll",
+      "sha256": "355ab86c3ce68a093a2d85fbdd40e13dd2813dd63c6b278e543ac0f450aaf968"
+    }
+  },
+  "dynamicDependencies": [
+    "game.dll",
+    "engine.dll",
+    "dbghelp.dll"
+  ],
+  "dynamicDependenciesInspected": false
+}
