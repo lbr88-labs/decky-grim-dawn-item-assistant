@@ -1,7 +1,7 @@
 # Item Assistant hook-source feasibility
 
-Date: 2026-11-27. **BLOCKED: source provenance established; an isolated x64
-rebuild has not been proven in this environment. Phase zero does not pass.**
+Date: 2026-11-27. **PENDING CI: source provenance established; an isolated x64
+rebuild has not yet been proven. Phase zero does not yet pass.**
 
 No later live-inventory or selling tasks may consume this investigation as a
 verified hook build. No hook was loaded, injected, deployed, or executed. Steam,
@@ -154,3 +154,26 @@ inspect the resulting `ItemAssistantHook_x64.dll` against an independently
 acquired pinned release hook. Source discovery alone does not establish the
 release hook's exact build provenance. Phase zero remains **BLOCKED** and
 Tasks 2–6 have not been started.
+
+## Authorized Windows CI continuation
+
+The user subsequently authorized a temporary manually dispatched Windows build
+on `feature/live-inventory-selling`, without merging or deploying. The workflow
+`hook-source-feasibility.yml` is manual-only and its job rejects other branch
+refs. It uses `windows-2022`, pinned action commits, pinned upstream commit/tag,
+Boost 1.78.0 source archive with the official SHA-256
+`8681f175d4bdb26c52222665793eef08490d7758529330f98d3b29dd0735bccc`,
+source-built Detours 4.0.1, and source-built Boost static libraries with the
+shared MSVC runtime. The build copy explicitly replaces developer-machine
+include/library paths, disables user property sheet discovery, and retargets
+v140 to the runner's v143 14.44 family with SDK 10.0.26100.0. Exact compiler,
+linker, VS, SDK, image identities and hashes are recorded as build evidence;
+GitHub's hosted image itself cannot be immutably pinned by label.
+
+The new fixture suite observed RED (8 failures due to missing verifier), then
+GREEN (8 passing), including malformed PE, x86, wrong artifact name, unexpected
+normal/delay imports, unexpected ordinal-only exports, and missing/wrong
+project rejection. The full repository suite then ran 62 tests, 61 passing,
+with the existing absent-release-archive skip. This validates the verifier's
+fixture behavior, not a successful native rebuild. CI results follow when
+available.
