@@ -86,6 +86,17 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(status.item_count, 42)
         self.assertEqual(status.message, "Ready to send items to Grim Dawn")
 
+    def test_live_reads_use_separate_capability_service_without_transfer(self):
+        from backend.integration_service import IntegrationService
+        from .test_integration_service import Harness, GAME
+        bridge = FakeBridge()
+        service = IntegrationService(Harness(), {GAME}, {"fixture-hook"}, clock=lambda: 1000)
+        controller = GdiaController(paths=self.paths, inventory=FakeInventory(self.item),
+                                    bridge=bridge, integration=service)
+        self.assertEqual(controller.integration_connect()["protocolMin"], 2)
+        self.assertEqual(controller.integration_snapshot("context")["domain"], "context")
+        self.assertEqual(bridge.transferred, [])
+
     def test_status_explains_when_game_is_not_running(self) -> None:
         controller = GdiaController(
             paths=self.paths,

@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$SourceRoot,
-    [Parameter(Mandatory = $true)][string]$OutputDir
+    [Parameter(Mandatory = $true)][string]$OutputDir,
+    [switch]$LiveIntegrationOverlay
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -57,6 +58,11 @@ try {
 
     $scratch = New-Item -ItemType Directory "$OutputDir/source"
     Copy-Item "$SourceRoot/HookDll" "$scratch/HookDll" -Recurse
+    if ($LiveIntegrationOverlay) {
+        Invoke-Checked python @("$PSScriptRoot/prepare-live-hook.py", "$scratch")
+        $inputs.liveIntegrationOverlay = 'dormant-protocol-v2-core'
+        $inputs | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$OutputDir/build-inputs.json"
+    }
     # Eliminate the shipped library from search paths and rebuild Detours.
     Remove-Item "$scratch/HookDll/Detours-master/x64" -Recurse -Force
     Push-Location "$scratch/HookDll/Detours-master/src"

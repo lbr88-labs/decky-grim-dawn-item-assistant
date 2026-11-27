@@ -5,6 +5,7 @@ from typing import Callable
 from .bridge import BridgeClient
 from .characters import CharacterRepository
 from .inventory import InventoryError, InventoryRepository
+from .integration_service import IntegrationService, PrivateFileTransport
 from .models import (
     BuildOptions,
     CharacterSummary,
@@ -25,12 +26,16 @@ class GdiaController:
         bridge: BridgeClient | None = None,
         characters: CharacterRepository | None = None,
         process_checker: Callable[[str], bool] | None = None,
+        integration: IntegrationService | None = None,
     ):
         self.paths = paths or GdiaPaths.discover()
         self.inventory = inventory or InventoryRepository(self.paths.database)
         self.bridge = bridge or BridgeClient(self.paths)
         self.characters = characters or CharacterRepository(self.paths.steam_root)
         self._process_checker = process_checker or any_process_named
+        # No game/hook build has qualified native telemetry yet. Empty allowlists fail closed.
+        self.integration = integration or IntegrationService(
+            PrivateFileTransport(self.paths.bridge_root / "integration-v2"), set(), set())
 
     def status(self) -> PluginStatus:
         installed = (self.paths.item_assistant_dir / "IAGrim.exe").is_file()
@@ -81,6 +86,21 @@ class GdiaController:
         if item is None:
             return OperationResult(False, "That item is no longer in Item Assistant")
         return self.bridge.transfer(player_item_id)
+
+    def integration_connect(self) -> dict:
+        return self.integration.connect()
+
+    def integration_snapshot(self, domain: str) -> dict:
+        return self.integration.snapshot(domain)
+
+    def integration_subscribe(self, domain: str, interval_ms: int) -> str:
+        return self.integration.subscribe(domain, interval_ms)
+
+    def integration_poll(self) -> list:
+        return self.integration.poll()
+
+    def integration_resync(self, domain: str) -> dict:
+        return self.integration.resync(domain)
 
 
 __all__ = ["GdiaController", "InventoryError"]
