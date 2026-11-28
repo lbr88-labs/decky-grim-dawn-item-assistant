@@ -14,7 +14,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v2"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v4"
 #endif
 
 namespace {
@@ -80,6 +80,18 @@ int GDIA_ACTION_CALL Snapshot(const char*,std::uint32_t length,char* response,st
     }
     json+="]}";if(!Write(json,response,capacity))return 0;identities.swap(next);return 1;
 }
+int GDIA_ACTION_CALL DebugViews(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
+    if(!ready||!host.player||length>4096)return 0;auto player=reinterpret_cast<std::uintptr_t>(host.player());if(!player)return 0;
+    GameInventoryMemory memory;std::string json="{\"candidates\":[";bool first=true;unsigned reported=0;
+    for(unsigned offset=0x400;offset<=0x6000&&reported<32;offset+=8){
+        std::uintptr_t sacks=0;unsigned count=0;if(!InventoryVector(memory,player+offset,8,8,sacks,count)||!count)continue;
+        std::vector<std::uintptr_t> maps;bool valid=true;for(unsigned bag=0;bag<count;++bag){std::uintptr_t sack=0;
+            if(!InventoryRead(memory,sacks+bag*8,sack)||sack<0x10000){valid=false;break;}maps.push_back(sack+0x20);}
+        std::vector<InventoryItem> items;if(!valid||!CaptureInventoryViews(memory,player+0xd88,maps,items)||items.empty())continue;
+        if(!first)json+=',';first=false;json+="{\"offset\":"+std::to_string(offset)+",\"bags\":"+std::to_string(count)+",\"items\":"+std::to_string(items.size())+"}";++reported;
+    }
+    json+="]}";return Write(json,response,capacity)?1:0;
+}
 int GDIA_ACTION_CALL QuickDrop(const char* bytes,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||!bytes||length>4096)return 0;std::string json(bytes,length),item,fingerprint,target;
     if(!Field(json,"itemId",item)||!Field(json,"fingerprint",fingerprint)||!Field(json,"target",target)||target!="transfer")return 0;
@@ -94,8 +106,8 @@ int GDIA_ACTION_CALL QuickDrop(const char* bytes,std::uint32_t length,char* resp
     bool moved=drop(handler,internalId);destroy(handler);if(!moved||!Write("{\"moved\":true}",response,capacity))return 0;return 1;
 }
 void GDIA_ACTION_CALL Shutdown(){identities.clear();ready=false;host={};}
-const GdiaActionV1 actions[]={{"inventory.snapshot",Snapshot},{"item.quick_drop",QuickDrop}};
-const GdiaActionModuleV1 module={sizeof module,2,"inventory-actions-v2",2,actions,Shutdown};
+const GdiaActionV1 actions[]={{"inventory.snapshot",Snapshot},{"inventory.debug_views",DebugViews},{"item.quick_drop",QuickDrop}};
+const GdiaActionModuleV1 module={sizeof module,2,"inventory-actions-v2",3,actions,Shutdown};
 }
 extern "C" __declspec(dllexport) const GdiaActionModuleV1* GDIA_ACTION_CALL GDIA_GetActionModuleV1(const GdiaActionHostV1* value){
     if(!value||value->size!=sizeof *value||value->abiVersion!=2||!value->resolveExport||!value->gameEngine||!value->player||!value->resolveObjectId)return nullptr;
