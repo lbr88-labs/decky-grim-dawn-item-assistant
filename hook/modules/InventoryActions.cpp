@@ -15,7 +15,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v16"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v17"
 #endif
 
 namespace {
@@ -115,12 +115,13 @@ int GDIA_ACTION_CALL QuickDrop(const char* bytes,std::uint32_t length,char* resp
     if(!internalId||!object||!selected||!selected->stack)return 0;auto engine=host.gameEngine(),player=host.player();if(!engine||!player)return 0;
     using IsOpen=bool (__fastcall*)(void*);using Create=void* (__fastcall*)(void*,const void*);using Drop=bool (__fastcall*)(void*,std::uint32_t);using Delete=void (__fastcall*)(void*);
     auto open=reinterpret_cast<IsOpen>(host.resolveExport(L"Game.dll","?IsTransferOpen@GameEngine@GAME@@QEBA_NXZ"));
-    auto drop=reinterpret_cast<Drop>(host.resolveExport(L"Game.dll","?QuickDropInTransfer@CursorHandlerItemMove@GAME@@UEAA_NI@Z"));
     auto destroy=reinterpret_cast<Delete>(host.resolveExport(L"Game.dll","?DeleteThis@CursorHandler@GAME@@UEAAXXZ"));
     void** vtable=nullptr;if(!CopySafely(reinterpret_cast<std::uintptr_t>(object),&vtable,sizeof vtable)||!vtable)return 0;
     Create create=nullptr;if(!CopySafely(reinterpret_cast<std::uintptr_t>(vtable+126),&create,sizeof create)||!create)return 0;
-    if(!open||!drop||!destroy||!open(engine))return 0;void* handler=create(object,player);if(!handler)return 0;
+    if(!open||!destroy||!open(engine))return 0;void* handler=create(object,player);if(!handler)return 0;
     unsigned handlerId=0;if(!CopySafely(reinterpret_cast<std::uintptr_t>(handler)+0x30,&handlerId,sizeof handlerId)||handlerId!=internalId){destroy(handler);return 0;}
+    void** handlerVtable=nullptr;if(!CopySafely(reinterpret_cast<std::uintptr_t>(handler),&handlerVtable,sizeof handlerVtable)||!handlerVtable){destroy(handler);return 0;}
+    Drop drop=nullptr;if(!CopySafely(reinterpret_cast<std::uintptr_t>(handlerVtable+46),&drop,sizeof drop)||!drop){destroy(handler);return 0;}
     bool moved=drop(handler,selected->stack);destroy(handler);if(!moved||!Write("{\"moved\":true}",response,capacity))return 0;return 1;
 }
 void GDIA_ACTION_CALL Shutdown(){identities.clear();ready=false;host={};}
