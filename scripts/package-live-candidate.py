@@ -12,7 +12,8 @@ GAME='steam-219990-playtest-26655545'
 def package(evidence,bridge,output):
     evidence,bridge,output=Path(evidence),Path(bridge),Path(output)
     if output.exists():raise ValueError('Candidate output must not exist')
-    files={'ItemAssistantHook_x64.dll':(evidence/'ItemAssistantHook_x64.dll').read_bytes(),'IAGrim.dll':bridge.read_bytes()}
+    files={'ItemAssistantHook_x64.dll':(evidence/'ItemAssistantHook_x64.dll').read_bytes(),'IAGrim.dll':bridge.read_bytes(),
+        'modules/InventoryActions.dll':(evidence/'InventoryActions.dll').read_bytes()}
     if any(not data or len(data)>32*1024*1024 for data in files.values()):raise ValueError('Invalid candidate file bounds')
     inspection=json.loads((evidence/'pe-evidence.json').read_text())
     hashes={name:hashlib.sha256(data).hexdigest() for name,data in files.items()}

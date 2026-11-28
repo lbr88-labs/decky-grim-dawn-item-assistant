@@ -81,6 +81,9 @@ try {
                     "/I$scratch/HookDll/Hook", "$PSScriptRoot/../tests/windows_live_pump_test.cpp",
                     "$scratch/HookDll/Hook/LiveReadPump.cpp", "/Fe:$OutputDir/live-pump-test.exe", "/Fo:$OutputDir/", '/link', 'ole32.lib', 'advapi32.lib')
                 Invoke-Checked "$OutputDir/live-pump-test.exe" @()
+                Invoke-Checked cl.exe @('/nologo', '/std:c++14', '/EHsc', '/W4', '/LD', '/MT', '/DWIN32_LEAN_AND_MEAN',
+                    "/I$scratch/HookDll/Hook", "$PSScriptRoot/../hook/modules/InventoryActions.cpp",
+                    "/Fe:$OutputDir/InventoryActions.dll", "/Fo:$OutputDir/inventory-actions.obj")
             }
         }
     }

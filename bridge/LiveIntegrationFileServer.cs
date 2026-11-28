@@ -13,7 +13,7 @@ namespace IAGrim.UI.Controller {
         public LiveIntegrationFileServer(string root,Func<byte[],byte[]>? exchange=null){
             _root=Path.GetFullPath(root);
             foreach(string directory in new[]{_root,Path.Combine(_root,"requests"),Path.Combine(_root,"responses"),
-                Path.Combine(_root,"native"),Path.Combine(_root,"native","requests"),Path.Combine(_root,"native","responses")})LivePrivateFiles.Directory(directory);
+                Path.Combine(_root,"native"),Path.Combine(_root,"native","requests"),Path.Combine(_root,"native","responses"),Path.Combine(_root,"modules")})LivePrivateFiles.Directory(directory);
             _relay=new LiveIntegrationRelay(exchange??Exchange);
         }
         public void Start(){if(_task!=null)throw new InvalidOperationException("Relay already started");
@@ -58,7 +58,7 @@ namespace IAGrim.UI.Controller {
         public void Dispose(){_stop.Cancel();_task?.Wait(TimeSpan.FromSeconds(2));_stop.Dispose();}
         private void RequireDirectories(){
             foreach(string directory in new[]{_root,Path.Combine(_root,"requests"),Path.Combine(_root,"responses"),
-                Path.Combine(_root,"native"),Path.Combine(_root,"native","requests"),Path.Combine(_root,"native","responses")})LivePrivateFiles.RequireDirectory(directory);
+                Path.Combine(_root,"native"),Path.Combine(_root,"native","requests"),Path.Combine(_root,"native","responses"),Path.Combine(_root,"modules")})LivePrivateFiles.RequireDirectory(directory);
         }
     }
 
