@@ -5,12 +5,14 @@
 #ifdef GDIA_LIVE_INVENTORY_PUMP
 #include "LiveReadPump.h"
 #include "LiveActionHost.h"
+#include "LivePrivateWindows.h"
 #endif
 #include <Windows.h>
 #include <wincrypt.h>
 #include <objbase.h>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <map>
 
@@ -39,6 +41,14 @@ std::uintptr_t currentPlayer=0;
 std::string characterId;
 #ifdef GDIA_LIVE_INVENTORY_PUMP
 ActionHost actionHost;
+void InitStatus(const char* value){
+    wchar_t path[32768];DWORD size=GetEnvironmentVariableW(L"GDIA_LIVE_INTEGRATION_ROOT",path,32768);if(!size||size>=32768)return;
+    std::wstring target(path);target+=L"\\native\\init-status.txt";PSECURITY_DESCRIPTOR descriptor=nullptr;
+    if(!PrivateWindowsDescriptor(descriptor))return;SECURITY_ATTRIBUTES security={sizeof security,descriptor,FALSE};
+    HANDLE file=CreateFileW(target.c_str(),GENERIC_WRITE|READ_CONTROL|FILE_READ_ATTRIBUTES,0,&security,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    LocalFree(descriptor);if(file==INVALID_HANDLE_VALUE)return;DWORD written=0;const auto length=static_cast<DWORD>(std::strlen(value));
+    if(PrivateWindowsHandle(file,false))WriteFile(file,value,length,&written,nullptr);FlushFileBuffers(file);CloseHandle(file);
+}
 #endif
 
 std::string NewId() {
@@ -137,6 +147,9 @@ void LiveContextInitialize() {
     // Explicit opt-in for the candidate runtime test. No automatic enablement.
     wchar_t enabled[2] = {};
     if (GetEnvironmentVariableW(L"GDIA_LIVE_CONTEXT_PROBE", enabled, 2) != 1 || enabled[0] != L'1') return;
+    #ifdef GDIA_LIVE_INVENTORY_PUMP
+    InitStatus("starting");
+    #endif
     module = GetModuleHandleW(L"Game.dll");
     if (!module) return;
     auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(module);
@@ -147,6 +160,9 @@ void LiveContextInitialize() {
     std::string hash;
     if (!HashModuleFile(module, 11383296, hash) || !MatchContextBuild(hash, nt->FileHeader.TimeDateStamp,
                                                          nt->OptionalHeader.SizeOfImage)) return;
+    #ifdef GDIA_LIVE_INVENTORY_PUMP
+    InitStatus("game-qualified");
+    #endif
     HMODULE engine = GetModuleHandleW(L"Engine.dll");
     if (!engine || !HashModuleFile(engine, 4486656, hash)) return;
     auto engineDos = reinterpret_cast<const IMAGE_DOS_HEADER*>(engine);
@@ -155,10 +171,16 @@ void LiveContextInitialize() {
     if (engineNt->Signature != IMAGE_NT_SIGNATURE || engineNt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
         engineNt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
         !MatchContextEngine(hash, engineNt->FileHeader.TimeDateStamp, engineNt->OptionalHeader.SizeOfImage)) return;
+    #ifdef GDIA_LIVE_INVENTORY_PUMP
+    InitStatus("engine-qualified");
+    #endif
     FARPROC resolvedLoading, resolvedOnline, resolvedPlayer;
     if (!CodeMatches("?IsGameLoading@GameEngine@GAME@@QEBA_NXZ", ContextExport::Loading, 8, resolvedLoading) ||
         !CodeMatches("?IsGameEngineOnline@GameEngine@GAME@@QEBA_NXZ", ContextExport::Online, 5, resolvedOnline) ||
         !CodeMatches("?GetMainPlayer@GameEngine@GAME@@QEBAPEAVPlayer@2@XZ", ContextExport::MainPlayer, 28, resolvedPlayer)) return;
+    #ifdef GDIA_LIVE_INVENTORY_PUMP
+    InitStatus("context-exports-qualified");
+    #endif
     const auto slot = GetProcAddress(module, "?gGameEngine@GAME@@3PEAVGameEngine@1@EA");
     if (reinterpret_cast<std::uintptr_t>(slot) - reinterpret_cast<std::uintptr_t>(module) != 0xa65288) return;
     engineSlot = reinterpret_cast<void**>(slot);
@@ -172,6 +194,9 @@ void LiveContextInitialize() {
     const unsigned char lookupPrologue[]={0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x18,0x89,0x54,0x24,0x10,0x57};
     if(!getManager||!CopySafely(base+0x19d40,actual,sizeof lookupPrologue)||std::memcmp(actual,lookupPrologue,sizeof lookupPrologue))return;
     lookupObject=reinterpret_cast<ObjectLookup>(base+0x19d40);
+    #ifdef GDIA_LIVE_INVENTORY_PUMP
+    InitStatus("object-lookup-qualified");
+    #endif
     GUID id;
     if (CoCreateGuid(&id) != S_OK) return;
     char session[37];
@@ -189,7 +214,7 @@ void LiveContextInitialize() {
     ));
     ready.store(true, std::memory_order_release);
 #ifdef GDIA_LIVE_INVENTORY_PUMP
-    LiveReadPumpInitialize(session,LiveContextSchemaHashes());
+    InitStatus(LiveReadPumpInitialize(session,LiveContextSchemaHashes())?"ready":"private-root-rejected");
 #endif
 }
 

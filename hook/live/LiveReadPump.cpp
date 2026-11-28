@@ -42,13 +42,13 @@ bool WritePrivate(const std::wstring& path,const std::string& bytes){
     CloseHandle(file);if(!ok)DeleteFileW(path.c_str());return ok;
 }
 }
-void LiveReadPumpInitialize(const std::string& session,const std::array<std::string,5>& hashes){
+bool LiveReadPumpInitialize(const std::string& session,const std::array<std::string,5>& hashes){
     initialized.store(false,std::memory_order_release);
     wchar_t path[32768];DWORD size=GetEnvironmentVariableW(L"GDIA_LIVE_INTEGRATION_ROOT",path,32768);
-    if(!size||size>=32768)return;std::wstring candidate(path);
-    if(candidate.size()<4||candidate[1]!=L':')return;
-    integrationRoot=candidate;root=candidate+L"\\native";if(!PrivateRoot())return;
-    sessionId=session;schemas=hashes;initialized.store(true,std::memory_order_release);
+    if(!size||size>=32768)return false;std::wstring candidate(path);
+    if(candidate.size()<4||candidate[1]!=L':')return false;
+    integrationRoot=candidate;root=candidate+L"\\native";if(!PrivateRoot())return false;
+    sessionId=session;schemas=hashes;initialized.store(true,std::memory_order_release);return true;
 }
 void LiveReadPumpPoll(){
     if(!initialized.load(std::memory_order_acquire))return;
