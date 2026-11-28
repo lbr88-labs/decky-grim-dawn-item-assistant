@@ -50,7 +50,7 @@ int main() {
     std::uintptr_t begin=0;unsigned count=0;assert(InventoryVector(memory,0x10000+0x4820,8,8,begin,count)&&count==8);
     Fixture(memory);assert(CaptureInventoryViews(memory,0x10000+0xd88,{0x40000+0x20},items));
     assert(items.size()==1&&items[0].internalId==42&&items[0].bag==0);
-    m.Put(0x10000+0xd90,std::uintptr_t(0x20000+8));m.Put(0x10000+0xd98,std::uintptr_t(0x20000+8));m.Put(0x20004,84u);
+    memory.Put(0x10000+0xd90,std::uintptr_t(0x20000+8));memory.Put(0x10000+0xd98,std::uintptr_t(0x20000+8));memory.Put(0x20004,84u);
     assert(CaptureInventoryViews(memory,0x10000+0xd88,{0x40000+0x20},items)&&items.size()==1);
     assert(!CaptureInventoryViews(memory,0x10000+0xd88,{},items));
     struct Reader : InventoryReader { bool Read(std::vector<InventoryDescriptor>& value) override {
