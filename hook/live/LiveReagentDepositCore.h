@@ -25,7 +25,7 @@ inline bool ResolveReagentDepositController(ReagentDepositMemory& memory,std::ui
        !ReadReagentDeposit(memory,candidate+0x20,begin)||
        !ReadReagentDeposit(memory,candidate+0x28,end)||
        !ReadReagentDeposit(memory,candidate+0x30,capacity))return false;
-    if(begin<0x10000||end<begin||capacity<end||
+    if(begin<0x10000||begin%alignof(std::uintptr_t)||end<begin||capacity<end||
        (end-begin)%sizeof(std::uintptr_t)||(capacity-begin)%sizeof(std::uintptr_t)||
        (end-begin)/sizeof(std::uintptr_t)>8||(capacity-begin)/sizeof(std::uintptr_t)>8)return false;
     for(std::uintptr_t at=begin;at<end;at+=sizeof(std::uintptr_t)){

@@ -107,13 +107,25 @@ bool InvokeDepositSafely(void* controller,NativeDeposit deposit){
     __except(EXCEPTION_EXECUTE_HANDLER){return false;}
 }
 int GDIA_ACTION_CALL DepositReagents(const char* bytes,std::uint32_t length,char* response,std::uint32_t capacity){
-    if(!ready||!bytes||length!=2||std::memcmp(bytes,"{}",2))return 0;
-    auto player=host.player?reinterpret_cast<std::uintptr_t>(host.player()):0;
+    static const char success[]="{\"invoked\":true}";
+    if(!ready||!bytes||length!=2||std::memcmp(bytes,"{}",2)||!response||capacity<sizeof success)return 0;
+    using PlayerGetter=void* (__fastcall*)(void*);using BoolGetter=bool (__fastcall*)(void*);
+    auto engine=host.gameEngine?host.gameEngine():nullptr;
+    auto cachedPlayer=host.player?host.player():nullptr;
+    auto getPlayer=host.resolveExport?reinterpret_cast<PlayerGetter>(host.resolveExport(
+        L"Game.dll","?GetMainPlayer@GameEngine@GAME@@QEBAPEAVPlayer@2@XZ")):nullptr;
+    auto isLoading=host.resolveExport?reinterpret_cast<BoolGetter>(host.resolveExport(
+        L"Game.dll","?IsGameLoading@GameEngine@GAME@@QEBA_NXZ")):nullptr;
+    auto isOnline=host.resolveExport?reinterpret_cast<BoolGetter>(host.resolveExport(
+        L"Game.dll","?IsGameEngineOnline@GameEngine@GAME@@QEBA_NXZ")):nullptr;
     auto deposit=host.resolveExport?reinterpret_cast<NativeDeposit>(host.resolveExport(
         L"Game.dll","?DepositReagents@PlayerInventoryCtrl@GAME@@QEAAXXZ")):nullptr;
-    if(!player||!deposit)return 0;GameInventoryMemory memory;std::uintptr_t controller=0;
-    if(!ResolveReagentDepositController(memory,player,controller)||!InvokeDepositSafely(reinterpret_cast<void*>(controller),deposit))return 0;
-    return Write("{\"invoked\":true}",response,capacity)?1:0;
+    if(!engine||!cachedPlayer||!getPlayer||!isLoading||!isOnline||!deposit||isLoading(engine)||!isOnline(engine))return 0;
+    auto freshPlayer=getPlayer(engine);if(!freshPlayer||freshPlayer!=cachedPlayer)return 0;
+    GameInventoryMemory memory;std::uintptr_t controller=0;
+    if(!ResolveReagentDepositController(memory,reinterpret_cast<std::uintptr_t>(freshPlayer),controller))return 0;
+    if(!InvokeDepositSafely(reinterpret_cast<void*>(controller),deposit))return 2;
+    return Write(success,response,capacity)?1:0;
 }
 int GDIA_ACTION_CALL OpenTransfer(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||length>4096)return 0;auto engine=host.gameEngine();if(!engine)return 0;

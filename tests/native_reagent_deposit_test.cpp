@@ -45,6 +45,8 @@ int main() {
     ValidFixture(memory);memory.Put(std::uintptr_t(0x14810),std::uintptr_t(0));Rejects(memory);
     ValidFixture(memory);memory.Put(std::uintptr_t(0x14828),std::uintptr_t(0x2ffff));Rejects(memory);
     ValidFixture(memory);memory.Put(std::uintptr_t(0x14828),std::uintptr_t(0x30048));memory.Put(std::uintptr_t(0x14830),std::uintptr_t(0x30048));Rejects(memory);
+    ValidFixture(memory);memory.Put(std::uintptr_t(0x14820),std::uintptr_t(0x30001));memory.Put(std::uintptr_t(0x14828),std::uintptr_t(0x30009));
+    memory.Put(std::uintptr_t(0x14830),std::uintptr_t(0x30009));memory.Put(std::uintptr_t(0x30001),std::uintptr_t(0x40000));Rejects(memory);
     ValidFixture(memory);memory.Put(std::uintptr_t(0x30000),std::uintptr_t(0));Rejects(memory);
 
     std::cout << "native reagent deposit: all assertions passed\n";
