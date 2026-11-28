@@ -49,7 +49,7 @@ inline bool CaptureInventoryViews(InventoryMemory& memory,std::uintptr_t itemIds
                                   const std::vector<std::uintptr_t>& inventoryMaps,
                                   std::vector<InventoryItem>& output) {
     output.clear();std::uintptr_t ids=0;unsigned count=0;
-    if(!InventoryVector(memory,itemIds,4,256,ids,count)||inventoryMaps.empty()||inventoryMaps.size()>8)return false;
+    if(!InventoryVector(memory,itemIds,4,256,ids,count)||inventoryMaps.empty()||inventoryMaps.size()>9)return false;
     std::set<unsigned> inventoryIds;
     for(unsigned i=0;i<count;++i){unsigned id=0;if(!InventoryRead(memory,ids+i*4,id)||!id||!inventoryIds.insert(id).second)return false;}
     std::map<unsigned,InventoryItem> found;
@@ -104,8 +104,10 @@ inline bool CaptureInventoryViews(InventoryMemory& memory,std::uintptr_t itemIds
 inline bool CaptureInventory(InventoryMemory& memory,std::uintptr_t player,std::vector<InventoryItem>& output) {
     output.clear();if(player<0x10000||player>UINTPTR_MAX-0x4838)return false;
     std::uintptr_t bags=0;unsigned bagCount=0;
-    if(!InventoryVector(memory,player+0x4820,8,8,bags,bagCount)||!bagCount)return false;
-    std::vector<std::uintptr_t> maps;
+    if(!InventoryVector(memory,player+0x4820,8,8,bags,bagCount))return false;
+    // Character::GetInventory returns the inline primary InventorySack at
+    // player+0xd80. InventorySack::GetInventory returns its map at +0x20.
+    std::vector<std::uintptr_t> maps{player+0xda0};
     for(unsigned bag=0;bag<bagCount;++bag){std::uintptr_t sack=0;
         if(!InventoryRead(memory,bags+bag*8,sack)||!sack)return false;
         maps.push_back(sack+0x20);}

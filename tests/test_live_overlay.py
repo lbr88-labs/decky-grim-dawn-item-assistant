@@ -21,19 +21,24 @@ class OverlayTests(unittest.TestCase):
         self.assertIn('{"item.quick_drop",QuickDrop}',module)
         self.assertIn('GDIA_INVENTORY_MODULE_REVISION',module)
 
-    def test_inventory_view_probe_scans_only_one_selected_sack_layout(self):
+    def test_inventory_view_probe_reports_primary_and_extra_sack_layout(self):
         module=(ROOT/'hook/modules/InventoryActions.cpp').read_text()
         debug=module[module.index('int GDIA_ACTION_CALL DebugViews'):module.index('int GDIA_ACTION_CALL QuickDrop')]
-        self.assertNotIn('CaptureInventoryViews',debug)
-        self.assertIn('sackOffset<=0x400',debug)
-        self.assertIn('sack+sackOffset',debug)
-        self.assertIn('\\"nodes\\":',debug)
+        self.assertIn('player+0xda0',debug)
+        self.assertIn('CaptureInventory(memory,player,raw)',debug)
+        self.assertIn('\\"primaryNodes\\":',debug)
+        self.assertIn('\\"extraBags\\":',debug)
 
-    def test_inventory_view_probe_scans_one_caller_selected_vector(self):
+    def test_inventory_view_probe_reports_character_id_vector(self):
         module=(ROOT/'hook/modules/InventoryActions.cpp').read_text()
         debug=module[module.index('int GDIA_ACTION_CALL DebugViews'):module.index('int GDIA_ACTION_CALL QuickDrop')]
-        self.assertIn('Field(input,"start",text)',debug)
-        self.assertIn('InventoryVector(memory,player+start',debug)
+        self.assertIn('InventoryVector(memory,player+0xd88',debug)
+        self.assertIn('\\"ownedIds\\":',debug)
+
+    def test_inventory_reader_includes_inline_primary_sack(self):
+        reader=(ROOT/'hook/live/LiveInventoryReaderCore.h').read_text()
+        self.assertIn('maps{player+0xda0}',reader)
+        self.assertIn('inventoryMaps.size()>9',reader)
 
     def test_operational_overlay_adds_private_worker_pump_and_read_only_inventory(self):
         spec=importlib.util.spec_from_file_location('overlay',ROOT/'scripts/prepare-live-hook.py')
