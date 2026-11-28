@@ -74,7 +74,10 @@ inline bool CaptureInventoryViews(InventoryMemory& memory,std::uintptr_t itemIds
         }
         if(seen.size()!=size)return false;
     }
-    if(found.size()!=inventoryIds.size())return false;
+    // Character::GetInventoryItems includes equipment and other owned items;
+    // each sack map is only the bag subset. Membership above proves every
+    // captured sack id is character-owned, but equality would reject any
+    // equipped character.
     std::vector<InventoryItem> result;
     for(auto& pair:found) {
         auto item=pair.second;item.internalObject=memory.Resolve(item.internalId);
