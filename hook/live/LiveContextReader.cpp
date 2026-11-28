@@ -5,6 +5,7 @@
 #include "LiveInventoryReaderCore.h"
 #ifdef GDIA_LIVE_INVENTORY_PUMP
 #include "LiveReadPump.h"
+#include "LiveActionHost.h"
 #endif
 #include <Windows.h>
 #include <wincrypt.h>
@@ -38,6 +39,9 @@ ObjectLookup lookupObject=nullptr;
 std::uintptr_t currentPlayer=0;
 std::string characterId;
 std::map<unsigned,std::pair<std::uintptr_t,std::pair<std::string,std::string>>> identities;
+#ifdef GDIA_LIVE_INVENTORY_PUMP
+ActionHost actionHost;
+#endif
 
 std::string NewId() {
     GUID id;if(CoCreateGuid(&id)!=S_OK)return {};
@@ -53,6 +57,14 @@ bool HashBytes(const std::string& value,std::string& hex) {
     if(ok){const char digits[]="0123456789abcdef";hex.clear();for(auto b:digest){hex+=digits[b>>4];hex+=digits[b&15];}}
     if(hash)CryptDestroyHash(hash);if(provider)CryptReleaseContext(provider,0);return ok;
 }
+#ifdef GDIA_LIVE_INVENTORY_PUMP
+bool ResolveOpaque(const char* opaque,const char* fingerprint,std::uint32_t* internalId,void** object){
+    if(!opaque||!fingerprint||!internalId||!object)return false;
+    for(const auto& pair:identities)if(pair.second.second.second==opaque&&pair.second.second.first==fingerprint){
+        *internalId=pair.first;*object=reinterpret_cast<void*>(pair.second.first);return true;}return false;
+}
+void* CurrentEngine(){return engineSlot?*engineSlot:nullptr;}void* CurrentPlayer(){return reinterpret_cast<void*>(currentPlayer);}
+#endif
 
 bool CopySafely(std::uintptr_t address,void* out,std::size_t size) {
     if(address<0x10000||address>UINTPTR_MAX-size)return false;
@@ -225,11 +237,14 @@ void LiveContextInitialize() {
     char session[37];
     sprintf_s(session, "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x", id.Data1, id.Data2, id.Data3,
         id.Data4[0], id.Data4[1], id.Data4[2], id.Data4[3], id.Data4[4], id.Data4[5], id.Data4[6], id.Data4[7]);
+    #ifdef GDIA_LIVE_INVENTORY_PUMP
+    actionHost.Initialize(ResolveOpaque,CurrentEngine,CurrentPlayer);
+    #endif
     core.reset(new Core(session, true, &reader, LiveContextSchemaHashes(),
 #ifdef GDIA_LIVE_INVENTORY_PUMP
-        &inventoryReader
+        &inventoryReader,&actionHost
 #else
-        nullptr
+        nullptr,nullptr
 #endif
     ));
     ready.store(true, std::memory_order_release);

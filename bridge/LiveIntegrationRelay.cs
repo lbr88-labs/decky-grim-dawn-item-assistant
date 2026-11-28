@@ -91,7 +91,7 @@ namespace IAGrim.UI.Controller {
             else if(value.ValueKind==JsonValueKind.Array)foreach(var child in value.EnumerateArray())Unique(child);
         }
         private static byte[] Packet(JsonElement root,string id,long at,string verb){
-            Unique(root);string[] verbs={"discover","negotiate","snapshot","subscribe","poll","resync"};
+            Unique(root);string[] verbs={"discover","negotiate","snapshot","subscribe","poll","resync","invoke"};
             string[] domains={"character","context","equipment","inventory","vendor"};
             int code=Array.IndexOf(verbs,verb);if(code<0)throw new RelayFailure("unsupported_capability");
             var expected=new List<string>{"protocol","requestId","createdAtMs","verb"};
@@ -112,12 +112,21 @@ namespace IAGrim.UI.Controller {
                 expected.Add("pageIndex");expected.Add("snapshotId");page=pageValue.GetInt32();snapshot=root.GetProperty("snapshotId").GetString()!;
                 if(page<1||page>15||!Guid.TryParseExact(snapshot,"D",out var token)||token==Guid.Empty||token.ToString("D")!=snapshot)throw new RelayFailure("invalid_schema");
             }
+            string action="",idempotency="",payload="";long generation=0;
+            if(code==6){expected.AddRange(new[]{"action","idempotencyKey","expectedGeneration","payload"});
+                action=root.GetProperty("action").GetString()!;idempotency=root.GetProperty("idempotencyKey").GetString()!;
+                generation=root.GetProperty("expectedGeneration").GetInt64();payload=root.GetProperty("payload").GetRawText();
+                if(action.Length<1||action.Length>64||action.Any(c=>!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))||
+                   !Guid.TryParseExact(idempotency,"D",out var key)||key==Guid.Empty||key.ToString("D")!=idempotency||generation<1||Encoding.UTF8.GetByteCount(payload)>4096)
+                    throw new RelayFailure("invalid_schema");}
             if(!root.EnumerateObject().Select(p=>p.Name).Order().SequenceEqual(expected.Order()))throw new RelayFailure("invalid_schema");
             using var output=new MemoryStream();using var writer=new BinaryWriter(output,Encoding.ASCII,true);
             void Fixed(string text,int length){var bytes=Encoding.ASCII.GetBytes(text);if(bytes.Length>=length)throw new RelayFailure("invalid_schema");writer.Write(bytes);writer.Write(new byte[length-bytes.Length]);}
             writer.Write(Encoding.ASCII.GetBytes("GDLIVE2\0"));writer.Write(2u);writer.Write((uint)code);writer.Write((uint)domain);writer.Write((uint)interval);writer.Write(at);
             Fixed(id,37);Fixed(session,37);for(int i=0;i<5;i++)Fixed(hashes[i]??"",65);
             writer.Write((uint)page);Fixed(snapshot,37);
+            Fixed(action,65);Fixed(idempotency,37);writer.Write((ulong)generation);
+            var payloadBytes=Encoding.UTF8.GetBytes(payload);writer.Write((uint)payloadBytes.Length);writer.Write(payloadBytes);writer.Write(new byte[4097-payloadBytes.Length]);
             return output.ToArray();
         }
 

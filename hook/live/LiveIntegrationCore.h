@@ -12,7 +12,7 @@
 namespace gdia { namespace live {
 
 enum class Domain { Character, Context, Equipment, Inventory, Vendor };
-enum class Verb { Discover, Negotiate, Snapshot, Subscribe, Poll, Resync };
+enum class Verb { Discover, Negotiate, Snapshot, Subscribe, Poll, Resync, Invoke };
 enum class Error { None, InvalidSchema, ProtocolMismatch, UnsupportedBuild, SchemaMismatch,
     UnsupportedCapability, SessionMismatch, NotReady, Replay, Stale, RateLimit, Backpressure, ResyncRequired };
 struct Context { bool worldLoaded = false; }; // Remaining context fields stay unknown in the wire adapter.
@@ -29,6 +29,9 @@ struct Snapshot {
     std::string snapshotId;
 };
 struct Event { bool overflow = false; Snapshot snapshot; };
+enum class CommandOutcome { Rejected, Applied, Uncertain };
+struct CommandInvocation { std::string action,payload,idempotencyKey; };
+struct CommandReply { CommandOutcome outcome=CommandOutcome::Rejected;std::string payload; };
 struct Request {
     unsigned protocol = 2;
     Verb verb = Verb::Discover;
@@ -38,6 +41,8 @@ struct Request {
     unsigned intervalMs = 250;
     unsigned pageIndex=0;
     std::string snapshotId;
+    std::string action,payload,idempotencyKey;
+    std::uint64_t expectedGeneration=0;
     std::array<std::string, 5> schemaHashes;
 };
 struct Result {
@@ -47,6 +52,8 @@ struct Result {
     Snapshot snapshot;
     std::vector<Event> events;
     unsigned pageIndex=0,pageCount=1;
+    CommandOutcome commandOutcome=CommandOutcome::Rejected;
+    std::string commandPayload;
 };
 
 class ContextReader {
@@ -59,12 +66,18 @@ public:
     virtual ~InventoryReader()=default;
     virtual bool Read(std::vector<InventoryDescriptor>& out)=0;
 };
+class CommandExecutor {
+public:
+    virtual ~CommandExecutor()=default;
+    virtual bool Available(const std::string& action) const=0;
+    virtual CommandReply Invoke(const CommandInvocation& value)=0;
+};
 
 class Core {
 public:
     Core(std::string session, bool supportedBuild, ContextReader* reader,
-         std::array<std::string, 5> hashes = {}, InventoryReader* inventory=nullptr)
-        : session_(session), supported_(supportedBuild && Opaque(session)), reader_(reader), inventory_(inventory), hashes_(hashes) {}
+         std::array<std::string, 5> hashes = {}, InventoryReader* inventory=nullptr,CommandExecutor* commands=nullptr)
+        : session_(session), supported_(supportedBuild && Opaque(session)), reader_(reader), inventory_(inventory), commands_(commands), hashes_(hashes) {}
 
     Result Dispatch(const Request& request, std::int64_t now) {
         Result result;
@@ -90,6 +103,7 @@ public:
             return result;
         }
         if (!negotiated_) return Failure(Error::NotReady);
+        if(request.verb==Verb::Invoke)return Invoke(request);
         if (request.verb == Verb::Poll) {
             result.events.assign(queue_.begin(), queue_.end());
             queue_.clear();
@@ -182,11 +196,23 @@ private:
         const auto end=inventorySnapshot_.inventory.begin()+(std::min)(inventorySnapshot_.inventory.size(),static_cast<std::size_t>((request.pageIndex+1)*16));
         result.snapshot.inventory.assign(begin,end);nextPage_=request.pageIndex+1;return result;
     }
+    Result Invoke(const Request& request){
+        if(!commands_||!ActionName(request.action)||!commands_->Available(request.action)||
+           !Opaque(request.idempotencyKey)||request.payload.size()>4096)return Failure(Error::UnsupportedCapability);
+        if(request.expectedGeneration!=generation_)return Failure(Error::ResyncRequired);
+        CommandInvocation value{request.action,request.payload,request.idempotencyKey};
+        Result result;auto reply=commands_->Invoke(value);result.commandOutcome=reply.outcome;result.commandPayload=reply.payload;
+        if(result.commandPayload.size()>4096)return Failure(Error::Backpressure);
+        return result;
+    }
+    static bool ActionName(const std::string& value){if(value.empty()||value.size()>64)return false;
+        for(char c:value)if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;return true;}
     void Overflow() { queue_.clear(); queue_.push_back(Event{true, {}}); needsResync_ = true; }
     std::string session_;
     bool supported_, negotiated_ = false, subscribed_ = false, needsResync_ = false;
     ContextReader* reader_;
     InventoryReader* inventory_;
+    CommandExecutor* commands_;
     Domain subscribedDomain_=Domain::Context;
     std::array<std::string, 5> hashes_;
     std::deque<std::pair<std::string,std::int64_t>> seen_;

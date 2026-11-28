@@ -54,10 +54,12 @@ def apply_overlay(source, context_reader=False, inventory_pump=False):
             shutil.copyfile(ROOT / "hook/live" / name, hook / name)
         (hook/'LiveContextFeatures.h').write_text('#pragma once\n'+('#define GDIA_LIVE_INVENTORY_PUMP 1\n' if inventory_pump else ''),encoding='utf-8')
         if inventory_pump:
-            for name in ('LiveReadPump.h','LiveReadPump.cpp','LiveReadWire.h','LivePrivateWindows.h'):
+            for name in ('LiveReadPump.h','LiveReadPump.cpp','LiveReadWire.h','LivePrivateWindows.h',
+                         'LiveActionAbi.h','LiveActionHost.h','LiveActionHost.cpp'):
                 shutil.copyfile(ROOT/'hook/live'/name,hook/name)
-            unit=ET.SubElement(group,'{'+NS+'}ClCompile',Include='LiveReadPump.cpp')
-            ET.SubElement(unit,'{'+NS+'}PrecompiledHeader').text='NotUsing'
+            for source in ('LiveReadPump.cpp','LiveActionHost.cpp'):
+                unit=ET.SubElement(group,'{'+NS+'}ClCompile',Include=source)
+                ET.SubElement(unit,'{'+NS+'}PrecompiledHeader').text='NotUsing'
         # Generate the native handshake hashes from the canonical wire schemas.
         # The generated header stays in the isolated build copy.
         sys.path.insert(0, str(ROOT))

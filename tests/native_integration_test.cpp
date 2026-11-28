@@ -10,6 +10,25 @@ struct Reader : ContextReader {
     bool Read(Context& out) override { ++reads; out.worldLoaded = true; return true; }
 };
 
+struct Inventory : InventoryReader {
+    bool Read(std::vector<InventoryDescriptor>& out) override {
+        InventoryDescriptor item; item.itemId="11111111-1111-1111-1111-111111111111";
+        item.fingerprint=std::string(64,'f'); item.record="records/items/materia/a.dbr"; item.stack=3;
+        out={item}; return true;
+    }
+};
+
+struct Commands : CommandExecutor {
+    unsigned calls=0;
+    bool Available(const std::string& action) const override {
+        return action=="test.echo";
+    }
+    CommandReply Invoke(const CommandInvocation& value) override {
+        ++calls; assert(value.action=="test.echo"&&value.payload=="{\"ok\":true}");
+        return {CommandOutcome::Applied,"{\"echo\":true}"};
+    }
+};
+
 Request request(Verb verb, unsigned id, std::int64_t now = 1000) {
     Request result;
     result.verb = verb;
@@ -22,12 +41,14 @@ Request request(Verb verb, unsigned id, std::int64_t now = 1000) {
 
 int main() {
     Reader reader;
+    Inventory inventory;
+    Commands commands;
     Core disabled(session, false, nullptr);
     assert(disabled.Dispatch(request(Verb::Discover, 1), 1000).error == Error::None);
     assert(!disabled.Dispatch(request(Verb::Discover, 2), 1000).contextAvailable);
     assert(disabled.Dispatch(request(Verb::Negotiate, 3), 1000).error == Error::UnsupportedBuild);
 
-    Core core(session, true, &reader, request(Verb::Discover, 1).schemaHashes);
+    Core core(session, true, &reader, request(Verb::Discover, 1).schemaHashes, &inventory, &commands);
     auto bad = request(Verb::Negotiate, 1);
     bad.schemaHashes[0] = std::string(64, 'b');
     assert(core.Dispatch(bad, 1000).error == Error::SchemaMismatch);
@@ -73,5 +94,15 @@ int main() {
     reset.requestId = "210848ac-e459-4e4e-8362-100000000001";
     auto snapshot = core.Dispatch(reset, 5000).snapshot;
     assert(snapshot.generation == 2 && snapshot.sequence == 1);
+
+    auto invoke=request(Verb::Invoke,3,5000);invoke.requestId="210848ac-e459-4e4e-8362-500000000003";
+    invoke.action="test.echo";invoke.payload="{\"ok\":true}";invoke.expectedGeneration=2;
+    invoke.idempotencyKey="22222222-2222-2222-2222-222222222222";
+    auto invoked=core.Dispatch(invoke,5000);
+    assert(invoked.error==Error::None&&invoked.commandOutcome==CommandOutcome::Applied&&
+           invoked.commandPayload=="{\"echo\":true}"&&commands.calls==1);
+    auto staleInvoke=invoke;staleInvoke.requestId="210848ac-e459-4e4e-8362-500000000004";
+    staleInvoke.expectedGeneration=1;
+    assert(core.Dispatch(staleInvoke,5000).error==Error::ResyncRequired&&commands.calls==1);
     std::cout << "native integration: all assertions passed\n";
 }

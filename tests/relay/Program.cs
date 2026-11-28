@@ -25,7 +25,7 @@ Require(Parse(relay.Handle(request.Replace("\"protocol\":2", "\"protocol\":2,\"p
 Require(Parse(relay.Handle(new string('x', 65537), 1000)).GetProperty("error").GetProperty("code").GetString() == "invalid_schema");
 int forwarded=0;
 var live = new LiveIntegrationRelay(packet => {
-    Require(packet.Length==472&&Encoding.ASCII.GetString(packet,0,7)=="GDLIVE2");
+    Require(packet.Length==4683&&Encoding.ASCII.GetString(packet,0,7)=="GDLIVE2");
     Require(BitConverter.ToUInt32(packet,12)==2&&BitConverter.ToUInt32(packet,16)==3);
     Require(BitConverter.ToInt64(packet,24)==1000);
     string id=Encoding.ASCII.GetString(packet,32,36);forwarded++;
@@ -37,7 +37,7 @@ Require(Parse(live.Handle(liveRequest,1000)).GetProperty("error").GetProperty("c
 Require(Parse(live.Handle(liveRequest,1000)).GetProperty("error").GetProperty("code").GetString()=="replay"&&forwarded==1);
 Require(Parse(live.Handle(liveRequest.Replace("\"inventory\"","\"shell\""),1000)).GetProperty("error").GetProperty("code").GetString()=="unsupported_capability"&&forwarded==1);
 var paged=new LiveIntegrationRelay(packet=>{
-    Require(packet.Length==472&&BitConverter.ToUInt32(packet,431)==15);
+    Require(packet.Length==4683&&BitConverter.ToUInt32(packet,431)==15);
     Require(Encoding.ASCII.GetString(packet,435,36)=="33333333-3333-3333-3333-333333333333");
     string id=Encoding.ASCII.GetString(packet,32,36);
     return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {protocol=2,requestId=id,ok=false,error=new {code="resync_required"}}));
@@ -45,6 +45,17 @@ var paged=new LiveIntegrationRelay(packet=>{
 var pageRequest=JsonSerializer.Serialize(new{protocol=2,requestId=Guid.NewGuid().ToString("D"),createdAtMs=1000,verb="snapshot",
     sessionId=Guid.NewGuid().ToString("D"),domain="inventory",pageIndex=15,snapshotId="33333333-3333-3333-3333-333333333333"});
 Require(Parse(paged.Handle(pageRequest,1000)).GetProperty("error").GetProperty("code").GetString()=="resync_required");
+var invoked=new LiveIntegrationRelay(packet=>{
+    Require(packet.Length==4683&&BitConverter.ToUInt32(packet,12)==6);
+    Require(Encoding.ASCII.GetString(packet,472,65).TrimEnd('\0')=="test.echo");
+    Require(BitConverter.ToUInt64(packet,574)==7&&BitConverter.ToUInt32(packet,582)==11);
+    Require(Encoding.UTF8.GetString(packet,586,11)=="{\"x\":true}");
+    string id=Encoding.ASCII.GetString(packet,32,36);
+    return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new{protocol=2,requestId=id,ok=true,result=new{outcome="applied",payload=new{x=true}}}));
+});
+var invokeRequest=JsonSerializer.Serialize(new{protocol=2,requestId=Guid.NewGuid().ToString("D"),createdAtMs=1000,verb="invoke",
+    sessionId=Guid.NewGuid().ToString("D"),action="test.echo",idempotencyKey=Guid.NewGuid().ToString("D"),expectedGeneration=7,payload=new{x=true}});
+Require(Parse(invoked.Handle(invokeRequest,1000)).GetProperty("result").GetProperty("outcome").GetString()=="applied");
 foreach(object? badHash in new object?[]{null,17,true,new object[0],new {value="bad"}}){
     var hashes=new Dictionary<string,object?>{{"character",badHash},{"context",new string('a',64)},{"equipment",new string('a',64)},{"inventory",new string('a',64)},{"vendor",new string('a',64)}};
     var malformed=JsonSerializer.Serialize(new{protocol=2,requestId=Guid.NewGuid().ToString("D"),createdAtMs=1000,verb="negotiate",sessionId=Guid.NewGuid().ToString("D"),schemaHashes=hashes});
