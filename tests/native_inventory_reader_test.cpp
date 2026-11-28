@@ -55,7 +55,7 @@ int main() {
     memory.Put(0x10000+0xd90,std::uintptr_t(0x20000+8));memory.Put(0x10000+0xd98,std::uintptr_t(0x20000+8));memory.Put(0x20004,84u);
     assert(CaptureInventoryViews(memory,0x10000+0xd88,{0x40000+0x20},items)&&items.size()==1);
     assert(!CaptureInventoryViews(memory,0x10000+0xd88,{},items));
-    Fixture(memory);memory.Put(0x10000+0xda0,std::uintptr_t(0x60000));memory.Put(0x10000+0xda8,std::uint64_t(1));
+    Fixture(memory);memory.Put(0x10000+0xda0,std::uintptr_t(0x50000));memory.Put(0x10000+0xda8,std::uint64_t(1));
     memory.Put(0x40000+0x20,std::uintptr_t(0x61000));memory.Put(0x40000+0x28,std::uint64_t(0));
     memory.Put(0x61000+0x19,static_cast<unsigned char>(1));memory.Put(0x61000+8,std::uintptr_t(0x61000));
     assert(CaptureInventory(memory,0x10000,items)&&items.size()==1&&items[0].bag==0);
