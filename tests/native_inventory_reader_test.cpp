@@ -40,8 +40,8 @@ int main() {
     Memory memory;Fixture(memory);const auto before=memory.bytes;
     std::vector<InventoryItem> items;
     assert(CaptureInventory(memory,0x10000,items));assert(items.size()==1);
-    assert(CaptureOwnedInventory(memory,0x10000+0xd88,items)&&items.size()==1&&items[0].record=="items/a.dbr");
     assert(items[0].record=="items/a.dbr"&&items[0].stack==3&&items[0].bag==1&&items[0].x==16&&items[0].y==32);
+    assert(CaptureOwnedInventory(memory,0x10000+0xd88,items)&&items.size()==1&&items[0].record=="items/a.dbr");
     assert(memory.bytes==before); // Entire fixture is unchanged by traversal.
     memory.Put(0x10000+0xd90,std::uintptr_t(0x20000+1028));assert(!CaptureInventory(memory,0x10000,items)&&items.empty());
     Fixture(memory);memory.Put(0x60000,std::uintptr_t(0x60000));assert(!CaptureInventory(memory,0x10000,items));
