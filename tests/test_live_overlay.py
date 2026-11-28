@@ -16,7 +16,7 @@ class OverlayTests(unittest.TestCase):
         self.assertNotIn('LiveInventoryReaderCore.h',resident)
         self.assertNotIn('CaptureInventory(',resident)
         self.assertNotIn('resolveItem',abi)
-        self.assertIn('CaptureInventory(memory,player,raw)',module)
+        self.assertIn('CaptureOwnedInventory(memory,player+0xd88,raw)',module)
         self.assertIn('{"inventory.snapshot",Snapshot}',module)
         self.assertIn('{"item.quick_drop",QuickDrop}',module)
         self.assertIn('GDIA_INVENTORY_MODULE_REVISION',module)

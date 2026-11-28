@@ -45,6 +45,38 @@ inline bool InventoryString(InventoryMemory& memory,std::uintptr_t at,std::strin
     for(std::size_t i=0;i<length;++i)if(buffer[i]<32||static_cast<unsigned char>(buffer[i])>126)return false;
     out.assign(buffer,static_cast<std::size_t>(length));return true;
 }
+inline bool ResolveInventoryItems(InventoryMemory& memory,std::map<unsigned,InventoryItem>& found,
+                                  std::vector<InventoryItem>& output) {
+    std::vector<InventoryItem> result;
+    for(auto& pair:found) {
+        auto item=pair.second;item.internalObject=memory.Resolve(item.internalId);
+        if(item.internalObject<0x10000||item.internalObject>UINTPTR_MAX-0x6c8)return false;
+        const auto replica=item.internalObject+0x538;unsigned id=0;
+        if(!InventoryRead(memory,replica,id)||id!=item.internalId||
+           !InventoryRead(memory,replica+0x178,item.stack)||!item.stack||item.stack>1000000||
+           !InventoryString(memory,replica+8,item.record)||item.record.empty()||
+           !InventoryString(memory,replica+0x28,item.prefix)||!InventoryString(memory,replica+0x48,item.suffix)||
+           !InventoryString(memory,replica+0x90,item.component)||!InventoryString(memory,replica+0xd8,item.augment))return false;
+        for(unsigned offset:{8u,0x28u,0x48u,0x70u,0x90u,0xb0u,0xd8u,0x100u,0x120u,0x140u}) {
+            std::string text;if(!InventoryString(memory,replica+offset,text))return false;
+            item.fingerprintMaterial+=std::to_string(text.size())+":"+text+";";
+        }
+        for(unsigned offset:{0x68u,0xd0u,0xf8u,0xfcu,0x160u,0x17cu,0x180u,0x184u,0x188u}) {
+            unsigned value=0;if(!InventoryRead(memory,replica+offset,value))return false;
+            item.fingerprintMaterial+=std::to_string(value)+";";
+        }
+        result.push_back(item);
+    }
+    output.swap(result);return true;
+}
+inline bool CaptureOwnedInventory(InventoryMemory& memory,std::uintptr_t itemIds,std::vector<InventoryItem>& output) {
+    output.clear();std::uintptr_t ids=0;unsigned count=0;
+    if(!InventoryVector(memory,itemIds,4,256,ids,count))return false;
+    std::map<unsigned,InventoryItem> found;
+    for(unsigned i=0;i<count;++i){unsigned id=0;if(!InventoryRead(memory,ids+i*4,id)||!id||found.count(id))return false;
+        InventoryItem item;item.internalId=id;found[id]=item;}
+    return ResolveInventoryItems(memory,found,output);
+}
 inline bool CaptureInventoryViews(InventoryMemory& memory,std::uintptr_t itemIds,
                                   const std::vector<std::uintptr_t>& inventoryMaps,
                                   std::vector<InventoryItem>& output) {
@@ -78,28 +110,7 @@ inline bool CaptureInventoryViews(InventoryMemory& memory,std::uintptr_t itemIds
     // each sack map is only the bag subset. Membership above proves every
     // captured sack id is character-owned, but equality would reject any
     // equipped character.
-    std::vector<InventoryItem> result;
-    for(auto& pair:found) {
-        auto item=pair.second;item.internalObject=memory.Resolve(item.internalId);
-        if(item.internalObject<0x10000||item.internalObject>UINTPTR_MAX-0x6c8)return false;
-        const auto replica=item.internalObject+0x538;unsigned id=0;
-        if(!InventoryRead(memory,replica,id)||id!=item.internalId||
-           !InventoryRead(memory,replica+0x178,item.stack)||!item.stack||item.stack>1000000||
-           !InventoryString(memory,replica+8,item.record)||item.record.empty()||
-           !InventoryString(memory,replica+0x28,item.prefix)||!InventoryString(memory,replica+0x48,item.suffix)||
-           !InventoryString(memory,replica+0x90,item.component)||!InventoryString(memory,replica+0xd8,item.augment))return false;
-        // Bind every record string and seed/reroll field, excluding ID/owner/velocity/stack.
-        for(unsigned offset:{8u,0x28u,0x48u,0x70u,0x90u,0xb0u,0xd8u,0x100u,0x120u,0x140u}) {
-            std::string text;if(!InventoryString(memory,replica+offset,text))return false;
-            item.fingerprintMaterial+=std::to_string(text.size())+":"+text+";";
-        }
-        for(unsigned offset:{0x68u,0xd0u,0xf8u,0xfcu,0x160u,0x17cu,0x180u,0x184u,0x188u}) {
-            unsigned value=0;if(!InventoryRead(memory,replica+offset,value))return false;
-            item.fingerprintMaterial+=std::to_string(value)+";";
-        }
-        result.push_back(item);
-    }
-    output.swap(result);return true;
+    return ResolveInventoryItems(memory,found,output);
 }
 inline bool CaptureInventory(InventoryMemory& memory,std::uintptr_t player,std::vector<InventoryItem>& output) {
     output.clear();if(player<0x10000||player>UINTPTR_MAX-0x4838)return false;

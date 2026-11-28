@@ -15,7 +15,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v11"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v12"
 #endif
 
 namespace {
@@ -65,7 +65,7 @@ bool Field(const std::string& json,const std::string& key,std::string& value){
 }
 int GDIA_ACTION_CALL Snapshot(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||!host.player||length>4096)return 0;auto player=reinterpret_cast<std::uintptr_t>(host.player());if(!player)return 0;
-    GameInventoryMemory memory;std::vector<InventoryItem> raw;if(!CaptureInventory(memory,player,raw))return 0;
+    GameInventoryMemory memory;std::vector<InventoryItem> raw;if(!CaptureOwnedInventory(memory,player+0xd88,raw))return 0;
     std::map<unsigned,Identity> next;std::string json="{\"revision\":\"" GDIA_INVENTORY_MODULE_REVISION "\",\"items\":[";bool first=true;
     for(const auto& item:raw){
         std::string fingerprint;if(!HashBytes(item.fingerprintMaterial,fingerprint))return 0;
