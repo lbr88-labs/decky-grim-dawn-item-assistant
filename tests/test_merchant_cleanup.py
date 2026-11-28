@@ -35,6 +35,6 @@ class MerchantRules(unittest.TestCase):
 
     def test_merchant_nearby_but_trade_unconfirmed(self):
         bridge = Mock()
-        bridge.invoke.return_value = dict(open=False)
+        bridge.invoke.side_effect = [dict(open=False), []]
         self.assertIsNone(shop(bridge))
-        bridge.invoke.assert_called_once_with("merchant.state")
+        self.assertEqual(bridge.invoke.call_count, 2)

@@ -4,9 +4,11 @@ import hashlib
 import time
 from collections import Counter
 from functools import lru_cache
+from pathlib import Path
 import json
 import sqlite3
 
+from gear_comparison import compare
 from stash_open import BRIDGE, Bridge, IA, LOCAL, backup
 
 
@@ -56,12 +58,32 @@ def decision(item, worn, profile, lookup):
 
 def shop(bridge):
     state = bridge.invoke("merchant.state")
-    if not state["open"]:
-        return None
-    if any(row[0] == state["market"] and 0 <= row[2] < 5
-           for row in bridge.invoke("merchant.nearby")):
-        return state
+    nearby = [r for r in bridge.invoke("merchant.nearby") if 0 <= r[2] < 5]
+    if state["open"]:
+        return state if any(r[0] == state["market"] for r in nearby) else None
+    ellis = [r for r in nearby if r[1].endswith("/_merchanttbl_faction_devilscrossing.dbr")]
+    if len(ellis) == 1 and ellis_trade_visible():
+        return dict(state, open=True, market=ellis[0][0])
     return None
+
+
+def ellis_trade_visible():
+    from PIL import Image, ImageChops, ImageStat
+    import os
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=os.environ.get("XDG_RUNTIME_DIR")) as folder:
+        frame = Path(folder) / "shop.png"
+        subprocess.run(["gamescopectl", "screenshot", str(frame)], check=True, timeout=3,
+                       env=dict(os.environ, GAMESCOPE_WAYLAND_DISPLAY="gamescope-0"))
+        for _ in range(20):
+            try:
+                with Image.open(frame) as img, Image.open(Path(__file__).with_name("ellis-trade-title.png")) as ref:
+                    crop = img.convert("RGB").crop((327,110,425,152))
+                    return max(ImageStat.Stat(ImageChops.difference(crop, ref)).mean) < 5
+            except OSError:
+                time.sleep(.05)
+        return False
 
 
 def pet_build_role(parts, profile):
@@ -103,6 +125,11 @@ def classify(item, worn, profile, lookup, db):
     return role or verdict
 
 
+def marked_for_sale(item, character, profile):
+    return (item["fingerprint"] in profile.get("sellFingerprints", {}).get(character, [])
+            and item["stack"] == 1 and not item["component"] and not item["augment"])
+
+
 def run(bridge, db, profile, sell):
     if not bridge.refresh():
         raise RuntimeError("Load a character to evaluate carried gear")
@@ -116,13 +143,23 @@ def run(bridge, db, profile, sell):
         return bridge.invoke("inventory.snapshot")["items"]
     worn = bridge.invoke("equipment.records")
     items = bags()
+    ranks = {r["tag"]: r for r in bridge.invoke("skills.ranks")["skills"]}
+    comparisons = []
     groups = Counter()
     selected = []
     for item in items:
         verdict = classify(item, worn, profile, lookup, db)
+        if marked_for_sale(item, character, profile):
+            verdict = "sell"
+        comparisons.append({"fingerprint":item["fingerprint"], "record":item["record"], "decision":verdict,
+                            "comparison":compare(item,worn,lookup,ranks)})
         groups[verdict] += 1
         if verdict == "sell":
             selected.append(item)
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(mode="w", dir=LOCAL, delete=False) as report:
+        json.dump({"character":character,"items":comparisons},report)
+    Path(report.name).replace(LOCAL / "last-cleanup.json")
     print(json.dumps({"character": character, "build": profile["build"], "items": groups}), flush=True)
     if not sell or not selected:
         return
@@ -140,7 +177,7 @@ def run(bridge, db, profile, sell):
             matches = [i for i in current if all(i[k] == item[k] for k in keys)]
             if len(matches) != 1 or any(matches[0][k] != item[k] for k in ("itemId", "fingerprint")):
                 continue
-            if decision(matches[0], bridge.invoke("equipment.records"), profile, lookup) != "sell":
+            if not marked_for_sale(matches[0], character, profile) and decision(matches[0], bridge.invoke("equipment.records"), profile, lookup) != "sell":
                 continue
             state = shop(bridge)
             if not state:
