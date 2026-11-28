@@ -1,11 +1,13 @@
 """Evaluate the active character's bags. Use --sell to vendor confirmed downgrades."""
 import argparse
+import hashlib
+import time
 from collections import Counter
 from functools import lru_cache
 import json
 import sqlite3
 
-from stash_open import Bridge, IA, LOCAL, backup
+from stash_open import BRIDGE, Bridge, IA, LOCAL, backup
 
 
 def catalog(db):
@@ -159,9 +161,49 @@ def run(bridge, db, profile, sell):
                     bridge.invoke(sorts[bag])
 
 
+def watch():
+    connection = None
+    loaded = None
+    previous = None
+    while True:
+        try:
+            if connection is None:
+                connection = Bridge()
+            if connection.refresh():
+                key = (connection.session, connection.context["characterId"], connection.context["generation"])
+                if loaded != key:
+                    for filename in ("GdiaMerchantState2.dll", "GdiaBagSales3.dll"):
+                        digest = hashlib.sha256((BRIDGE / "modules" / filename).read_bytes()).hexdigest()
+                        try:
+                            connection.invoke("agent.load_module", {"file": filename, "sha256": digest})
+                        except RuntimeError as exc:
+                            if str(exc) != "agent.load_module rejected":
+                                raise
+                    loaded = key
+                state = shop(connection)
+                opening = (key, state["market"]) if state else None
+                if opening and opening != previous:
+                    previous = opening
+                    with sqlite3.connect(f"file:{IA}/data/userdata.db?mode=ro", uri=True) as db:
+                        run(connection, db, json.loads((LOCAL / "stash-profile.json").read_text()), True)
+                else:
+                    previous = opening
+            else:
+                previous = None
+        except Exception as exc:
+            print("Merchant watcher:", exc, flush=True)
+            connection = None
+        time.sleep(2)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sell", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sell", action="store_true")
+    mode.add_argument("--watch", action="store_true")
     args = parser.parse_args()
-    with sqlite3.connect(f"file:{IA}/data/userdata.db?mode=ro", uri=True) as db:
-        run(Bridge(), db, json.loads((LOCAL / "stash-profile.json").read_text()), args.sell)
+    if args.watch:
+        watch()
+    else:
+        with sqlite3.connect(f"file:{IA}/data/userdata.db?mode=ro", uri=True) as db:
+            run(Bridge(), db, json.loads((LOCAL / "stash-profile.json").read_text()), args.sell)
