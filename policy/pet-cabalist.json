@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "profile": "pet_cabalist",
+  "relevantMasteries": ["occultist", "necromancer"],
+  "relevantSkills": [],
+  "namedItems": ["Salt Bag", "Marrow Band", "Mark of Broken Oaths"],
+  "futureRecords": [],
+  "statWeights": {"armor": 1}
+}

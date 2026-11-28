@@ -30,6 +30,7 @@ namespace IAGrim.UI.Controller {
         private DateTime _lastCleanupUtc = DateTime.MinValue;
         private bool _processing;
         private bool _disposed;
+        private readonly LiveIntegrationFileServer? _liveServer;
 
         public DeckyBridgeController(ItemTransferController transferController) {
             _transferController = transferController;
@@ -42,6 +43,11 @@ namespace IAGrim.UI.Controller {
             Directory.CreateDirectory(_responses);
             CleanupStaleFiles();
             WriteStatus();
+            if(Environment.GetEnvironmentVariable("GDIA_LIVE_CONTEXT_PROBE")=="1") {
+                // The native hook receives the same root only through explicit launch configuration.
+                _liveServer=new LiveIntegrationFileServer(Path.Combine(_root,"integration-v2"));
+                _liveServer.Start();
+            }
 
             _timer = new System.Windows.Forms.Timer { Interval = 250 };
             _timer.Tick += Poll;
@@ -218,6 +224,7 @@ namespace IAGrim.UI.Controller {
                 return;
             }
             _disposed = true;
+            _liveServer?.Dispose();
             _timer.Stop();
             _timer.Tick -= Poll;
             _timer.Dispose();

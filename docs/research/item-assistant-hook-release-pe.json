@@ -1,0 +1,30 @@
+{
+  "itemAssistantVersion": "1.5.9816.11710",
+  "sourceCommit": "f677830c7c46115f66846dcc829dc322f523c427",
+  "installerUrl": "https://github.com/marius00/iagd/releases/download/1.5.9816.11710/GDItemAssistant.exe",
+  "installerSha256": "80c1d1bacc31f135597afb5a04f23b6754181a078a4ab5f7359be3382971081b",
+  "extraction": "Read-only innoextract into /tmp; installer and DLL never executed",
+  "artifact": "app/ItemAssistantHook_x64.dll",
+  "machine": "0x8664",
+  "peMagic": "0x20b",
+  "isDll": true,
+  "imports": [
+    "api-ms-win-crt-convert-l1-1-0.dll",
+    "api-ms-win-crt-filesystem-l1-1-0.dll",
+    "api-ms-win-crt-heap-l1-1-0.dll",
+    "api-ms-win-crt-runtime-l1-1-0.dll",
+    "api-ms-win-crt-stdio-l1-1-0.dll",
+    "api-ms-win-crt-string-l1-1-0.dll",
+    "api-ms-win-crt-time-l1-1-0.dll",
+    "kernel32.dll",
+    "msvcp140.dll",
+    "ole32.dll",
+    "shell32.dll",
+    "user32.dll",
+    "vcruntime140.dll"
+  ],
+  "delayImports": [],
+  "exportFunctionCount": 0,
+  "exports": [],
+  "sha256": "96131c8b65d14890e80f786dea5a5ba2640089ccb8ba7c3fb87b5651d461d5b1"
+}

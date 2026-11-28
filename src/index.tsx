@@ -12,6 +12,7 @@ import {
 import { callable, definePlugin, toaster } from "@decky/api";
 import { useCallback, useEffect, useState } from "react";
 import { FaBoxOpen } from "react-icons/fa";
+import { PolicyGuidance, type GuidanceResult } from "./PolicyGuidance";
 
 type PluginStatus = {
   installed: boolean;
@@ -111,6 +112,7 @@ const transferItem = callable<[number], OperationResult>("transfer_item");
 const getItemDetails = callable<[number], ItemDetails | null>("get_item_details");
 const listCharacters = callable<[], CharacterSummary[]>("list_characters");
 const getBuildOptions = callable<[], BuildOptions>("get_build_options");
+const getInventoryGuidance = callable<[], GuidanceResult>("get_inventory_guidance");
 
 const PAGE_SIZE = 20;
 const DEFAULT_FILTERS: SearchFilters = {
@@ -570,6 +572,8 @@ function Content() {
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
+
+      <PolicyGuidance read={getInventoryGuidance} />
 
       {characters.length ? (
         <PanelSection title="Character guidance">
