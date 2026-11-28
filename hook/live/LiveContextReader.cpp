@@ -51,6 +51,11 @@ std::map<unsigned,std::pair<std::uintptr_t,std::pair<std::string,std::string>>> 
 ActionHost actionHost;
 #endif
 
+void* InventoryItemsSafely(void* value){__try{return inventoryItems(value);}__except(EXCEPTION_EXECUTE_HANDLER){return nullptr;}}
+void* SackSafely(void* value,int index){__try{return getSack(value,index);}__except(EXCEPTION_EXECUTE_HANDLER){return nullptr;}}
+void* SackInventorySafely(void* value){__try{return sackInventory(value);}__except(EXCEPTION_EXECUTE_HANDLER){return nullptr;}}
+unsigned MaximumSacksSafely(){__try{return maximumSacks();}__except(EXCEPTION_EXECUTE_HANDLER){return 0;}}
+
 std::string NewId() {
     GUID id;if(CoCreateGuid(&id)!=S_OK)return {};
     char text[37];sprintf_s(text,"%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",id.Data1,id.Data2,id.Data3,
@@ -105,13 +110,10 @@ class ObservedInventory : public InventoryReader {
 public:
     bool Read(std::vector<InventoryDescriptor>& out) override {
         Context context;if(!tracker.Read(NowForReader(),context)||!context.worldLoaded||!currentPlayer)return false;
-        void* ids=nullptr;unsigned maximum=0;std::vector<std::uintptr_t> maps;
-        __try {
-            ids=inventoryItems(reinterpret_cast<void*>(currentPlayer));maximum=maximumSacks();
-            if(maximum<1||maximum>8)return false;
-            for(unsigned index=0;index<maximum;++index){void* sack=getSack(reinterpret_cast<void*>(currentPlayer),static_cast<int>(index));
-                if(sack){void* map=sackInventory(sack);if(!map)return false;maps.push_back(reinterpret_cast<std::uintptr_t>(map));}}
-        } __except(EXCEPTION_EXECUTE_HANDLER){return false;}
+        void* ids=InventoryItemsSafely(reinterpret_cast<void*>(currentPlayer));unsigned maximum=MaximumSacksSafely();
+        std::vector<std::uintptr_t> maps;if(maximum<1||maximum>8)return false;
+        for(unsigned index=0;index<maximum;++index){void* sack=SackSafely(reinterpret_cast<void*>(currentPlayer),static_cast<int>(index));
+            if(sack){void* map=SackInventorySafely(sack);if(!map)return false;maps.push_back(reinterpret_cast<std::uintptr_t>(map));}}
         std::vector<InventoryItem> raw;if(!ids||!CaptureInventoryViews(inventoryMemory,reinterpret_cast<std::uintptr_t>(ids),maps,raw))return false;
         std::vector<InventoryDescriptor> result;decltype(identities) next;
         for(const auto& item:raw){

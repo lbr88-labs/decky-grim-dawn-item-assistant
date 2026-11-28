@@ -104,7 +104,8 @@ inline bool CaptureInventory(InventoryMemory& memory,std::uintptr_t player,std::
     if(!InventoryVector(memory,player+0x4820,8,8,bags,bagCount)||!bagCount)return false;
     std::vector<std::uintptr_t> maps;
     for(unsigned bag=0;bag<bagCount;++bag){std::uintptr_t sack=0;
-        if(!InventoryRead(memory,bags+bag*8,sack)||!sack)return false;maps.push_back(sack+0x20);}
+        if(!InventoryRead(memory,bags+bag*8,sack)||!sack)return false;
+        maps.push_back(sack+0x20);}
     return CaptureInventoryViews(memory,player+0xd88,maps,output);
 }
 } }
