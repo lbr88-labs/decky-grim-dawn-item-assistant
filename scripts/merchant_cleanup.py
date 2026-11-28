@@ -62,6 +62,21 @@ def shop(bridge):
     return None
 
 
+def pet_build_role(parts, profile):
+    # Inspect every affix before deciding that an item belongs to another build.
+    keys = {key for part in parts for key in part}
+    skills = {str(value).lower() for part in parts for key, value in part.items()
+              if key.startswith("augmentSkillName")}
+    own_skill = any(path in skill for skill in skills for path in profile["masteryPaths"])
+    if own_skill or any("pet" in key.lower() or key.startswith("augmentMastery") for key in keys):
+        return "build_review"
+    if any(key.startswith("itemSkill") for key in keys):
+        return "review_granted_skill"
+    if skills:
+        return "future_build_review"
+    return None
+
+
 def classify(item, worn, profile, lookup, db):
     verdict = decision(item, worn, profile, lookup)
     if verdict == "sell":
@@ -74,19 +89,16 @@ def classify(item, worn, profile, lookup, db):
     parts = [lookup(record) for record in records]
     if not all(parts):
         return "review"
-    if any(any("pet" in key.lower() for key in part) for part in parts):
-        return "build_review"
-    skills = [str(value).lower() for part in parts for key, value in part.items()
-              if key.startswith("augmentSkillName")]
-    if any(path in skill for skill in skills for path in profile["masteryPaths"]):
-        return "build_review"
-    if skills and item["record"] not in {row[0] for row in worn}:
+    if item["record"] in {row[0] for row in worn}:
+        return "compare_equipped_rolls"
+    role = pet_build_role(parts, profile)
+    if role == "future_build_review":
         stored = db.execute(
             "SELECT 1 FROM PlayerItem WHERE baserecord=? AND coalesce(PrefixRecord,'')=? "
             "AND coalesce(SuffixRecord,'')=? AND Mod='' AND IsHardcore=0 LIMIT 1",
             tuple(item[k] for k in ("record", "prefix", "suffix"))).fetchone()
         return "compare_stored_rolls" if stored else "future_build_review"
-    return verdict
+    return role or verdict
 
 
 def run(bridge, db, profile, sell):
