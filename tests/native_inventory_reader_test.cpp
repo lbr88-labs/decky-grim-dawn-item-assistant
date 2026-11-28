@@ -24,7 +24,8 @@ struct Memory : InventoryMemory {
 static void Fixture(Memory& m) {
     const std::uintptr_t player=0x10000, ids=0x20000, sacks=0x30000, sack=0x40000, head=0x50000, node=0x60000,item=0x70000;
     m.Put(player+0xd88, ids);m.Put(player+0xd90,ids+4);m.Put(player+0xd98,ids+4);m.Put(ids,42u);
-    const std::uintptr_t emptyHead=0x51000;m.Put(player+0xda0,emptyHead);m.Put(player+0xda8,std::uint64_t(0));
+    const std::uintptr_t primarySack=0x41000,emptyHead=0x51000;m.Put(player+0xda0,primarySack);
+    m.Put(primarySack+0x20,emptyHead);m.Put(primarySack+0x28,std::uint64_t(0));
     m.Zero(emptyHead,0x30);m.Put(emptyHead+8,emptyHead);m.Put(emptyHead+0x19,static_cast<unsigned char>(1));
     m.Put(player+0x4820,sacks);m.Put(player+0x4828,sacks+8);m.Put(player+0x4830,sacks+8);m.Put(sacks,sack);
     m.Put(sack+0x20,head);m.Put(sack+0x28,std::uint64_t(1));m.Zero(head,0x30);m.Put(head,node);m.Put(head+8,node);m.Put(head+0x10,node);m.Put(head+0x19,static_cast<unsigned char>(1));
@@ -55,7 +56,8 @@ int main() {
     memory.Put(0x10000+0xd90,std::uintptr_t(0x20000+8));memory.Put(0x10000+0xd98,std::uintptr_t(0x20000+8));memory.Put(0x20004,84u);
     assert(CaptureInventoryViews(memory,0x10000+0xd88,{0x40000+0x20},items)&&items.size()==1);
     assert(!CaptureInventoryViews(memory,0x10000+0xd88,{},items));
-    Fixture(memory);memory.Put(0x10000+0xda0,std::uintptr_t(0x50000));memory.Put(0x10000+0xda8,std::uint64_t(1));
+    Fixture(memory);memory.Put(0x10000+0xda0,std::uintptr_t(0x41000));
+    memory.Put(0x41000+0x20,std::uintptr_t(0x50000));memory.Put(0x41000+0x28,std::uint64_t(1));
     memory.Put(0x40000+0x20,std::uintptr_t(0x61000));memory.Put(0x40000+0x28,std::uint64_t(0));
     memory.Put(0x61000+0x19,static_cast<unsigned char>(1));memory.Put(0x61000+8,std::uintptr_t(0x61000));
     assert(CaptureInventory(memory,0x10000,items)&&items.size()==1&&items[0].bag==0);

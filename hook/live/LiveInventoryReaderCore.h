@@ -105,9 +105,12 @@ inline bool CaptureInventory(InventoryMemory& memory,std::uintptr_t player,std::
     output.clear();if(player<0x10000||player>UINTPTR_MAX-0x4838)return false;
     std::uintptr_t bags=0;unsigned bagCount=0;
     if(!InventoryVector(memory,player+0x4820,8,8,bags,bagCount))return false;
-    // Character::GetInventory returns the inline primary InventorySack at
-    // player+0xd80. InventorySack::GetInventory returns its map at +0x20.
-    std::vector<std::uintptr_t> maps{player+0xda0};
+    // Character::GetInventory returns the CharacterInventory wrapper at
+    // player+0xd80. Its +0x20 field points at the primary InventorySack;
+    // InventorySack::GetInventory returns that sack's map at +0x20.
+    std::uintptr_t primarySack=0;
+    if(!InventoryRead(memory,player+0xda0,primarySack)||!primarySack)return false;
+    std::vector<std::uintptr_t> maps{primarySack+0x20};
     for(unsigned bag=0;bag<bagCount;++bag){std::uintptr_t sack=0;
         if(!InventoryRead(memory,bags+bag*8,sack)||!sack)return false;
         maps.push_back(sack+0x20);}

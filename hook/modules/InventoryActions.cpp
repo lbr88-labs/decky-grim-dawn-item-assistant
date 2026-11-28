@@ -15,7 +15,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v9"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v10"
 #endif
 
 namespace {
@@ -84,12 +84,13 @@ int GDIA_ACTION_CALL Snapshot(const char*,std::uint32_t length,char* response,st
 int GDIA_ACTION_CALL DebugViews(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||!host.player||length>4096)return 0;
     auto player=reinterpret_cast<std::uintptr_t>(host.player());if(!player)return 0;
-    GameInventoryMemory memory;std::uintptr_t ids=0,sacks=0,primaryHead=0;unsigned owned=0,extra=0;
+    GameInventoryMemory memory;std::uintptr_t ids=0,sacks=0,primarySack=0,primaryHead=0;unsigned owned=0,extra=0;
     std::uint64_t primaryNodes=0;unsigned char primaryNil=0;
     const bool idsOk=InventoryVector(memory,player+0xd88,4,256,ids,owned);
     const bool bagsOk=InventoryVector(memory,player+0x4820,8,8,sacks,extra);
-    const bool primaryOk=InventoryRead(memory,player+0xda0,primaryHead)&&
-        InventoryRead(memory,player+0xda8,primaryNodes)&&primaryNodes<=256&&
+    const bool primaryOk=InventoryRead(memory,player+0xda0,primarySack)&&primarySack>=0x10000&&
+        InventoryRead(memory,primarySack+0x20,primaryHead)&&
+        InventoryRead(memory,primarySack+0x28,primaryNodes)&&primaryNodes<=256&&
         InventoryRead(memory,primaryHead+0x19,primaryNil)&&primaryNil==1;
     std::vector<InventoryItem> raw;const bool captureOk=CaptureInventory(memory,player,raw);
     const std::string json="{\"idsOk\":"+std::string(idsOk?"true":"false")+
