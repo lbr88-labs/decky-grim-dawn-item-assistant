@@ -37,6 +37,12 @@ def pe_fixture(*, machine=0x8664, imported=b"KERNEL32.dll", exports=0):
 
 
 class HookSourceTests(unittest.TestCase):
+    def test_windows_build_executes_inventory_action_contract(self):
+        script = BUILDER.read_text()
+        self.assertIn('windows_inventory_actions_test.cpp', script)
+        self.assertIn('inventory-actions-test.exe', script)
+        self.assertIn('Invoke-Checked "$OutputDir/inventory-actions-test.exe"', script)
+
     def test_native_hook_build_uses_a_self_contained_static_msvc_runtime(self):
         script = BUILDER.read_text()
         self.assertIn("runtime-link=static", script)

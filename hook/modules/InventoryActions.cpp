@@ -1,5 +1,6 @@
 #include "LiveActionAbi.h"
 #include "LiveInventoryReaderCore.h"
+#include "LiveReagentDepositCore.h"
 #include <Windows.h>
 #include <objbase.h>
 #include <wincrypt.h>
@@ -15,7 +16,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v18"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v19"
 #endif
 
 namespace {
@@ -29,7 +30,7 @@ bool CopySafely(std::uintptr_t address,void* out,std::size_t size){
     __try{std::memcpy(out,reinterpret_cast<const void*>(address),size);return true;}
     __except(EXCEPTION_EXECUTE_HANDLER){return false;}
 }
-class GameInventoryMemory final:public InventoryMemory{
+class GameInventoryMemory final:public InventoryMemory,public ReagentDepositMemory{
 public:
     bool Read(std::uintptr_t address,void* out,std::size_t size) override{return CopySafely(address,out,size);}
     std::uintptr_t Resolve(unsigned id) override{return ready&&host.resolveObjectId?reinterpret_cast<std::uintptr_t>(host.resolveObjectId(id)):0;}
@@ -100,6 +101,20 @@ int GDIA_ACTION_CALL DebugViews(const char*,std::uint32_t length,char* response,
         ",\"bagsOk\":"+(bagsOk?"true":"false")+",\"extraBags\":"+std::to_string(extra)+"}";
     return Write(json,response,capacity)?1:0;
 }
+using NativeDeposit=void (__fastcall*)(void*);
+bool InvokeDepositSafely(void* controller,NativeDeposit deposit){
+    __try{deposit(controller);return true;}
+    __except(EXCEPTION_EXECUTE_HANDLER){return false;}
+}
+int GDIA_ACTION_CALL DepositReagents(const char* bytes,std::uint32_t length,char* response,std::uint32_t capacity){
+    if(!ready||!bytes||length!=2||std::memcmp(bytes,"{}",2))return 0;
+    auto player=host.player?reinterpret_cast<std::uintptr_t>(host.player()):0;
+    auto deposit=host.resolveExport?reinterpret_cast<NativeDeposit>(host.resolveExport(
+        L"Game.dll","?DepositReagents@PlayerInventoryCtrl@GAME@@QEAAXXZ")):nullptr;
+    if(!player||!deposit)return 0;GameInventoryMemory memory;std::uintptr_t controller=0;
+    if(!ResolveReagentDepositController(memory,player,controller)||!InvokeDepositSafely(reinterpret_cast<void*>(controller),deposit))return 0;
+    return Write("{\"invoked\":true}",response,capacity)?1:0;
+}
 int GDIA_ACTION_CALL OpenTransfer(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||length>4096)return 0;auto engine=host.gameEngine();if(!engine)return 0;
     using SetOpen=void (__fastcall*)(void*,bool);using IsOpen=bool (__fastcall*)(void*);
@@ -125,8 +140,8 @@ int GDIA_ACTION_CALL QuickDrop(const char* bytes,std::uint32_t length,char* resp
     bool moved=drop(handler,selected->stack);destroy(handler);if(!moved||!Write("{\"moved\":true}",response,capacity))return 0;return 1;
 }
 void GDIA_ACTION_CALL Shutdown(){identities.clear();ready=false;host={};}
-const GdiaActionV1 actions[]={{"inventory.snapshot",Snapshot},{"inventory.debug_views",DebugViews},{"transfer.open",OpenTransfer},{"item.quick_drop",QuickDrop}};
-const GdiaActionModuleV1 module={sizeof module,2,"inventory-actions-v2",4,actions,Shutdown};
+const GdiaActionV1 actions[]={{"inventory.snapshot",Snapshot},{"inventory.debug_views",DebugViews},{"inventory.deposit_reagents",DepositReagents},{"transfer.open",OpenTransfer},{"item.quick_drop",QuickDrop}};
+const GdiaActionModuleV1 module={sizeof module,2,"inventory-actions-v2",5,actions,Shutdown};
 }
 extern "C" __declspec(dllexport) const GdiaActionModuleV1* GDIA_ACTION_CALL GDIA_GetActionModuleV1(const GdiaActionHostV1* value){
     if(!value||value->size!=sizeof *value||value->abiVersion!=2||!value->resolveExport||!value->gameEngine||!value->player||!value->resolveObjectId)return nullptr;
