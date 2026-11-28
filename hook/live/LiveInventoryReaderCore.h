@@ -77,6 +77,16 @@ inline bool CaptureOwnedInventory(InventoryMemory& memory,std::uintptr_t itemIds
         InventoryItem item;item.internalId=id;found[id]=item;}
     return ResolveInventoryItems(memory,found,output);
 }
+inline bool CaptureOwnedCharacterInventory(InventoryMemory& memory,std::uintptr_t player,std::vector<InventoryItem>& output) {
+    output.clear();if(player<0x10000||player>UINTPTR_MAX-0xda0)return false;
+    std::map<unsigned,InventoryItem> found;
+    for(const auto view:std::vector<std::pair<std::uintptr_t,unsigned>>{{player+0xd88,4},{player+0x5d0,12}}) {
+        std::uintptr_t begin=0;unsigned count=0;if(!InventoryVector(memory,view.first,view.second,256,begin,count))return false;
+        for(unsigned i=0;i<count;++i){unsigned id=0;if(!InventoryRead(memory,begin+i*view.second,id)||!id||found.count(id))return false;
+            InventoryItem item;item.internalId=id;found[id]=item;}
+    }
+    return ResolveInventoryItems(memory,found,output);
+}
 inline bool CaptureInventoryViews(InventoryMemory& memory,std::uintptr_t itemIds,
                                   const std::vector<std::uintptr_t>& inventoryMaps,
                                   std::vector<InventoryItem>& output) {

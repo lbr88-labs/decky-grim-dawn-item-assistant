@@ -24,6 +24,7 @@ struct Memory : InventoryMemory {
 static void Fixture(Memory& m) {
     const std::uintptr_t player=0x10000, ids=0x20000, sacks=0x30000, sack=0x40000, head=0x50000, node=0x60000,item=0x70000;
     m.Put(player+0xd88, ids);m.Put(player+0xd90,ids+4);m.Put(player+0xd98,ids+4);m.Put(ids,42u);
+    m.Put(player+0x5d0,std::uintptr_t(0));m.Put(player+0x5d8,std::uintptr_t(0));m.Put(player+0x5e0,std::uintptr_t(0));
     const std::uintptr_t primarySack=0x41000,emptyHead=0x51000;m.Put(player+0xda0,primarySack);
     m.Put(primarySack+0x20,emptyHead);m.Put(primarySack+0x28,std::uint64_t(0));
     m.Zero(emptyHead,0x30);m.Put(emptyHead+8,emptyHead);m.Put(emptyHead+0x19,static_cast<unsigned char>(1));
@@ -42,6 +43,7 @@ int main() {
     assert(CaptureInventory(memory,0x10000,items));assert(items.size()==1);
     assert(items[0].record=="items/a.dbr"&&items[0].stack==3&&items[0].bag==1&&items[0].x==16&&items[0].y==32);
     assert(CaptureOwnedInventory(memory,0x10000+0xd88,items)&&items.size()==1&&items[0].record=="items/a.dbr");
+    assert(CaptureOwnedCharacterInventory(memory,0x10000,items)&&items.size()==1);
     assert(memory.bytes==before); // Entire fixture is unchanged by traversal.
     memory.Put(0x10000+0xd90,std::uintptr_t(0x20000+1028));assert(!CaptureInventory(memory,0x10000,items)&&items.empty());
     Fixture(memory);memory.Put(0x60000,std::uintptr_t(0x60000));assert(!CaptureInventory(memory,0x10000,items));

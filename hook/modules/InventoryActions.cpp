@@ -15,7 +15,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v12"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v13"
 #endif
 
 namespace {
@@ -65,7 +65,7 @@ bool Field(const std::string& json,const std::string& key,std::string& value){
 }
 int GDIA_ACTION_CALL Snapshot(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||!host.player||length>4096)return 0;auto player=reinterpret_cast<std::uintptr_t>(host.player());if(!player)return 0;
-    GameInventoryMemory memory;std::vector<InventoryItem> raw;if(!CaptureOwnedInventory(memory,player+0xd88,raw))return 0;
+    GameInventoryMemory memory;std::vector<InventoryItem> raw;if(!CaptureOwnedCharacterInventory(memory,player,raw))return 0;
     std::map<unsigned,Identity> next;std::string json="{\"revision\":\"" GDIA_INVENTORY_MODULE_REVISION "\",\"items\":[";bool first=true;
     for(const auto& item:raw){
         std::string fingerprint;if(!HashBytes(item.fingerprintMaterial,fingerprint))return 0;
@@ -84,16 +84,18 @@ int GDIA_ACTION_CALL Snapshot(const char*,std::uint32_t length,char* response,st
 int GDIA_ACTION_CALL DebugViews(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||!host.player||length>4096)return 0;
     auto player=reinterpret_cast<std::uintptr_t>(host.player());if(!player)return 0;
-    GameInventoryMemory memory;std::uintptr_t ids=0,sacks=0,primarySack=0,primaryHead=0;unsigned owned=0,extra=0;
+    GameInventoryMemory memory;std::uintptr_t ids=0,auxIds=0,sacks=0,primarySack=0,primaryHead=0;unsigned owned=0,auxOwned=0,extra=0;
     std::uint64_t primaryNodes=0;unsigned char primaryNil=0;
     const bool idsOk=InventoryVector(memory,player+0xd88,4,256,ids,owned);
+    const bool auxIdsOk=InventoryVector(memory,player+0x5d0,12,256,auxIds,auxOwned);
     const bool bagsOk=InventoryVector(memory,player+0x4820,8,8,sacks,extra);
     const bool primaryOk=InventoryRead(memory,player+0xda0,primarySack)&&primarySack>=0x10000&&
         InventoryRead(memory,primarySack+0x20,primaryHead)&&
         InventoryRead(memory,primarySack+0x28,primaryNodes)&&primaryNodes<=256&&
         InventoryRead(memory,primaryHead+0x19,primaryNil)&&primaryNil==1;
     const std::string json="{\"idsOk\":"+std::string(idsOk?"true":"false")+
-        ",\"ownedIds\":"+std::to_string(owned)+",\"primaryOk\":"+(primaryOk?"true":"false")+
+        ",\"ownedIds\":"+std::to_string(owned)+",\"auxIdsOk\":"+(auxIdsOk?"true":"false")+
+        ",\"auxOwnedIds\":"+std::to_string(auxOwned)+",\"primaryOk\":"+(primaryOk?"true":"false")+
         ",\"primaryNodes\":"+std::to_string(primaryNodes)+",\"primaryHeadNil\":"+std::to_string(primaryNil)+
         ",\"bagsOk\":"+(bagsOk?"true":"false")+",\"extraBags\":"+std::to_string(extra)+"}";
     return Write(json,response,capacity)?1:0;

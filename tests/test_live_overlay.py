@@ -16,7 +16,7 @@ class OverlayTests(unittest.TestCase):
         self.assertNotIn('LiveInventoryReaderCore.h',resident)
         self.assertNotIn('CaptureInventory(',resident)
         self.assertNotIn('resolveItem',abi)
-        self.assertIn('CaptureOwnedInventory(memory,player+0xd88,raw)',module)
+        self.assertIn('CaptureOwnedCharacterInventory(memory,player,raw)',module)
         self.assertIn('{"inventory.snapshot",Snapshot}',module)
         self.assertIn('{"item.quick_drop",QuickDrop}',module)
         self.assertIn('GDIA_INVENTORY_MODULE_REVISION',module)
@@ -35,6 +35,7 @@ class OverlayTests(unittest.TestCase):
         debug=module[module.index('int GDIA_ACTION_CALL DebugViews'):module.index('int GDIA_ACTION_CALL QuickDrop')]
         self.assertIn('InventoryVector(memory,player+0xd88',debug)
         self.assertIn('\\"ownedIds\\":',debug)
+        self.assertIn('InventoryVector(memory,player+0x5d0,12',debug)
 
     def test_inventory_reader_includes_inline_primary_sack(self):
         reader=(ROOT/'hook/live/LiveInventoryReaderCore.h').read_text()
