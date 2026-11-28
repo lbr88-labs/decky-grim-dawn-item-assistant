@@ -15,7 +15,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v13"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v14"
 #endif
 
 namespace {
@@ -100,6 +100,14 @@ int GDIA_ACTION_CALL DebugViews(const char*,std::uint32_t length,char* response,
         ",\"bagsOk\":"+(bagsOk?"true":"false")+",\"extraBags\":"+std::to_string(extra)+"}";
     return Write(json,response,capacity)?1:0;
 }
+int GDIA_ACTION_CALL OpenTransfer(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
+    if(!ready||length>4096)return 0;auto engine=host.gameEngine();if(!engine)return 0;
+    using SetOpen=void (__fastcall*)(void*,bool);using IsOpen=bool (__fastcall*)(void*);
+    auto setOpen=reinterpret_cast<SetOpen>(host.resolveExport(L"Game.dll","?SetTransferOpen@GameEngine@GAME@@QEAAX_N@Z"));
+    auto isOpen=reinterpret_cast<IsOpen>(host.resolveExport(L"Game.dll","?IsTransferOpen@GameEngine@GAME@@QEBA_NXZ"));
+    if(!setOpen||!isOpen)return 0;setOpen(engine,true);
+    return isOpen(engine)&&Write("{\"opened\":true}",response,capacity)?1:0;
+}
 int GDIA_ACTION_CALL QuickDrop(const char* bytes,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||!bytes||length>4096)return 0;std::string json(bytes,length),item,fingerprint,target;
     if(!Field(json,"itemId",item)||!Field(json,"fingerprint",fingerprint)||!Field(json,"target",target)||target!="transfer")return 0;
@@ -114,8 +122,8 @@ int GDIA_ACTION_CALL QuickDrop(const char* bytes,std::uint32_t length,char* resp
     bool moved=drop(handler,internalId);destroy(handler);if(!moved||!Write("{\"moved\":true}",response,capacity))return 0;return 1;
 }
 void GDIA_ACTION_CALL Shutdown(){identities.clear();ready=false;host={};}
-const GdiaActionV1 actions[]={{"inventory.snapshot",Snapshot},{"inventory.debug_views",DebugViews},{"item.quick_drop",QuickDrop}};
-const GdiaActionModuleV1 module={sizeof module,2,"inventory-actions-v2",3,actions,Shutdown};
+const GdiaActionV1 actions[]={{"inventory.snapshot",Snapshot},{"inventory.debug_views",DebugViews},{"transfer.open",OpenTransfer},{"item.quick_drop",QuickDrop}};
+const GdiaActionModuleV1 module={sizeof module,2,"inventory-actions-v2",4,actions,Shutdown};
 }
 extern "C" __declspec(dllexport) const GdiaActionModuleV1* GDIA_ACTION_CALL GDIA_GetActionModuleV1(const GdiaActionHostV1* value){
     if(!value||value->size!=sizeof *value||value->abiVersion!=2||!value->resolveExport||!value->gameEngine||!value->player||!value->resolveObjectId)return nullptr;
