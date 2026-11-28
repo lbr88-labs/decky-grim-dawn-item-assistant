@@ -24,7 +24,7 @@ class OverlayTests(unittest.TestCase):
         self.assertIn('drop(handler,selected->stack)',module)
         self.assertNotIn('drop(handler,internalId)',module)
         self.assertIn('vtable+126',module)
-        self.assertIn('handler+0x30',module)
+        self.assertIn('reinterpret_cast<std::uintptr_t>(handler)+0x30',module)
         self.assertNotIn('?CreatePrimaryCursorHandler@Item@GAME@@UEAAPEAVCursorHandler@2@PEBVCharacter@2@@Z',module)
         self.assertIn('GDIA_INVENTORY_MODULE_REVISION',module)
 
