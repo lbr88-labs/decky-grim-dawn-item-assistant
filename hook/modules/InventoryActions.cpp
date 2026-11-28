@@ -15,13 +15,13 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v14"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v15"
 #endif
 
 namespace {
 using namespace gdia::live;
 GdiaActionHostV1 host={};bool ready=false;
-struct Identity {std::uintptr_t object;std::string fingerprint,opaque;Identity():object(0){}Identity(std::uintptr_t o,std::string f,std::string i):object(o),fingerprint(std::move(f)),opaque(std::move(i)){} };
+struct Identity {std::uintptr_t object;unsigned stack;std::string fingerprint,opaque;Identity():object(0),stack(0){}Identity(std::uintptr_t o,unsigned s,std::string f,std::string i):object(o),stack(s),fingerprint(std::move(f)),opaque(std::move(i)){} };
 std::map<unsigned,Identity> identities;
 
 bool CopySafely(std::uintptr_t address,void* out,std::size_t size){
@@ -71,7 +71,7 @@ int GDIA_ACTION_CALL Snapshot(const char*,std::uint32_t length,char* response,st
         std::string fingerprint;if(!HashBytes(item.fingerprintMaterial,fingerprint))return 0;
         auto previous=identities.find(item.internalId);std::string opaque;
         if(previous!=identities.end()&&previous->second.object==item.internalObject&&previous->second.fingerprint==fingerprint)opaque=previous->second.opaque;
-        else opaque=NewId();if(opaque.empty())return 0;next[item.internalId]={item.internalObject,fingerprint,opaque};
+        else opaque=NewId();if(opaque.empty())return 0;next[item.internalId]={item.internalObject,item.stack,fingerprint,opaque};
         if(!first)json+=',';first=false;
         json+="{\"itemId\":\""+opaque+"\",\"fingerprint\":\""+fingerprint+"\",\"record\":\""+Escape(item.record)+
             "\",\"prefix\":\""+Escape(item.prefix)+"\",\"suffix\":\""+Escape(item.suffix)+"\",\"component\":\""+Escape(item.component)+
@@ -111,15 +111,15 @@ int GDIA_ACTION_CALL OpenTransfer(const char*,std::uint32_t length,char* respons
 int GDIA_ACTION_CALL QuickDrop(const char* bytes,std::uint32_t length,char* response,std::uint32_t capacity){
     if(!ready||!bytes||length>4096)return 0;std::string json(bytes,length),item,fingerprint,target;
     if(!Field(json,"itemId",item)||!Field(json,"fingerprint",fingerprint)||!Field(json,"target",target)||target!="transfer")return 0;
-    unsigned internalId=0;void* object=nullptr;for(const auto& pair:identities)if(pair.second.opaque==item&&pair.second.fingerprint==fingerprint){internalId=pair.first;object=reinterpret_cast<void*>(pair.second.object);break;}
-    if(!internalId||!object)return 0;auto engine=host.gameEngine(),player=host.player();if(!engine||!player)return 0;
+    unsigned internalId=0;void* object=nullptr;const Identity* selected=nullptr;for(const auto& pair:identities)if(pair.second.opaque==item&&pair.second.fingerprint==fingerprint){internalId=pair.first;object=reinterpret_cast<void*>(pair.second.object);selected=&pair.second;break;}
+    if(!internalId||!object||!selected||!selected->stack)return 0;auto engine=host.gameEngine(),player=host.player();if(!engine||!player)return 0;
     using IsOpen=bool (__fastcall*)(void*);using Create=void* (__fastcall*)(void*,const void*);using Drop=bool (__fastcall*)(void*,std::uint32_t);using Delete=void (__fastcall*)(void*);
     auto open=reinterpret_cast<IsOpen>(host.resolveExport(L"Game.dll","?IsTransferOpen@GameEngine@GAME@@QEBA_NXZ"));
     auto create=reinterpret_cast<Create>(host.resolveExport(L"Game.dll","?CreatePrimaryCursorHandler@Item@GAME@@UEAAPEAVCursorHandler@2@PEBVCharacter@2@@Z"));
     auto drop=reinterpret_cast<Drop>(host.resolveExport(L"Game.dll","?QuickDropInTransfer@CursorHandlerItemMove@GAME@@UEAA_NI@Z"));
     auto destroy=reinterpret_cast<Delete>(host.resolveExport(L"Game.dll","?DeleteThis@CursorHandler@GAME@@UEAAXXZ"));
     if(!open||!create||!drop||!destroy||!open(engine))return 0;void* handler=create(object,player);if(!handler)return 0;
-    bool moved=drop(handler,internalId);destroy(handler);if(!moved||!Write("{\"moved\":true}",response,capacity))return 0;return 1;
+    bool moved=drop(handler,selected->stack);destroy(handler);if(!moved||!Write("{\"moved\":true}",response,capacity))return 0;return 1;
 }
 void GDIA_ACTION_CALL Shutdown(){identities.clear();ready=false;host={};}
 const GdiaActionV1 actions[]={{"inventory.snapshot",Snapshot},{"inventory.debug_views",DebugViews},{"transfer.open",OpenTransfer},{"item.quick_drop",QuickDrop}};

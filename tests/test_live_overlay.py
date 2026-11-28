@@ -21,6 +21,8 @@ class OverlayTests(unittest.TestCase):
         self.assertIn('{"item.quick_drop",QuickDrop}',module)
         self.assertIn('{"transfer.open",OpenTransfer}',module)
         self.assertIn('?SetTransferOpen@GameEngine@GAME@@QEAAX_N@Z',module)
+        self.assertIn('drop(handler,selected->stack)',module)
+        self.assertNotIn('drop(handler,internalId)',module)
         self.assertIn('GDIA_INVENTORY_MODULE_REVISION',module)
 
     def test_inventory_view_probe_reports_primary_and_extra_sack_layout(self):
