@@ -58,6 +58,31 @@
 - [ ] Implement conservative external policy/read-only UI.
 - [ ] Prove policy reload without hook rebuild/restart.
 
+### Task 3B: Wine IPC bootstrap and live inventory qualification
+
+**Produces:** Protected-at-creation IPC directories accepted by the unchanged
+native verifier, followed by a real paged inventory snapshot.
+
+- [ ] RED Windows relay test proves a pre-existing unprotected root is rejected
+  and a relay-created root retains `SE_DACL_PROTECTED` under Wine.
+- [ ] Create the full ephemeral tree with `D:P(A;;FA;;;OW)` at creation time;
+  never repair an existing insecure directory in place.
+- [ ] Rebuild/deploy with backup, restart normally, and qualify a real snapshot.
+
+### Task 3C: Exact component quick-drop command
+
+**Produces:** Narrow capability-specific command using Grim Dawn's own
+`CursorHandlerItemMove::QuickDropInStash(unsigned int)` on the update thread.
+
+- [ ] RED portable tests bind request/session/generation/snapshot, exact item
+  IDs/fingerprints, component classification, idempotency, and open valid stash.
+- [ ] RED adapter tests reject missing/wrong exports and prove no remove/add or
+  raw-memory mutation path is present.
+- [ ] Implement bounded per-item quick-drop, uncertain-result stop, response,
+  audit, and forced post-command resnapshot.
+- [ ] Build in Windows CI, deploy with rollback, and prove a real component move
+  on the backed-up character before enabling vendor commands.
+
 ### Task 4: Capability-specific authorization and vendor dry-run
 
 **Produces:** Generic short-lived single-use authorization envelope and vendor dry-run; no sale.

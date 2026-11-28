@@ -254,11 +254,17 @@ class PrivateFileTransport:
 
     @staticmethod
     def _directory(path):
-        path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        info = path.lstat()
+        try:
+            info = path.lstat()
+        except FileNotFoundError as error:
+            # The Windows relay owns creation so Wine records the protected
+            # DACL at CreateDirectory time. POSIX creation here produces an
+            # unprotected Windows descriptor which the native pump must reject.
+            raise ProtocolError("not_ready") from error
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
             raise ProtocolError("invalid_schema")
-        path.chmod(0o700)
+        if stat.S_IMODE(info.st_mode) & 0o077:
+            raise ProtocolError("invalid_schema")
 
     def exchange(self, request):
         if any(path.is_symlink() for path in (self.root, *self.root.parents)):

@@ -46,6 +46,21 @@ Every snapshot includes protocol, builds, session, snapshot, generation, capture
 
 ## First vertical slice: protected vendor assistance
 
+Before vendor assistance, the first mutation proof is a bounded
+`move_components_to_open_stash` command. It classifies only descriptors whose
+record/type metadata proves they are crafting components or reagents, requires
+the corresponding stash UI to be open and a destination sack to be valid, and
+invokes Grim Dawn's own `CursorHandlerItemMove::QuickDropInStash` operation for
+each exact session-scoped item ID on the game update thread. It must not compose
+raw remove/add calls or write game memory. The command returns per-item results,
+never retries an uncertain result, and reconciles against a fresh inventory
+snapshot. Unknown item types stay in the character inventory.
+
+On Wine, every IPC directory must be created with the protected owner-only
+Windows descriptor at creation time. Existing unprotected directories fail
+closed; the native verifier is not weakened. The integration tree is ephemeral
+and may be recreated only after confirming it contains no live requests.
+
 External policy classifies inventory as upgrade, keep, other-build, protected, or sell-candidate, initially for the pet Cabalist. Hard protections cover quest/bound/equipped/locked/favorite items; materials/components/blueprints/notes/augments/consumables/keys/currency; sets/legendaries/epics/MIs/double-rares/ascendant; pet and relevant skill/mastery/conversion modifiers; Salt Bag, Marrow Band, Mark of Broken Oaths; future build targets; and best/only stored copies. Unknown or incomplete descriptors are protected.
 
 The user reviews a vendor batch with reasons. One explicit confirmation produces a short-lived capability-specific authorization token. Before each sale the hook revalidates protocol/build, character/session, vendor session, snapshot/generation, exact instance/fingerprint/location/stack, tradeability, protections, modal/combat/save/transfer state, freshness, and idempotency. It never acts on whatever is now in a slot.

@@ -230,6 +230,10 @@ class PrivateFileTransportTests(unittest.TestCase):
     def test_atomic_private_request_and_bounded_response(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "v2"
+            (root / "requests").mkdir(parents=True, mode=0o700)
+            (root / "responses").mkdir(mode=0o700)
+            for directory in (root, root / "requests", root / "responses"):
+                directory.chmod(0o700)
             transport = PrivateFileTransport(root)
             observed = []
             def respond():
@@ -257,6 +261,16 @@ class PrivateFileTransportTests(unittest.TestCase):
             self.assertEqual(root.stat().st_mode & 0o777, 0o700)
             self.assertEqual(list((root / "requests").iterdir()), [])
             self.assertEqual(list((root / "responses").iterdir()), [])
+
+    def test_transport_never_precreates_windows_owned_ipc_tree(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "integration-v2"
+            transport = PrivateFileTransport(root, timeout=0.05)
+            with self.assertRaises(ProtocolError) as error:
+                transport.exchange({"protocol": 2, "requestId": str(uuid.uuid4()),
+                                    "createdAtMs": 1000, "verb": "discover"})
+            self.assertEqual(str(error.exception), "not_ready")
+            self.assertFalse(root.exists())
 
     def test_duplicate_json_keys_are_rejected(self):
         from backend.integration_protocol import decode
