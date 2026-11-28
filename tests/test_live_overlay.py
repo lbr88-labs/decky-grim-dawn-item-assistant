@@ -21,6 +21,13 @@ class OverlayTests(unittest.TestCase):
         self.assertIn('{"item.quick_drop",QuickDrop}',module)
         self.assertIn('GDIA_INVENTORY_MODULE_REVISION',module)
 
+    def test_inventory_view_probe_is_bounded_to_map_headers(self):
+        module=(ROOT/'hook/modules/InventoryActions.cpp').read_text()
+        debug=module[module.index('int GDIA_ACTION_CALL DebugViews'):module.index('int GDIA_ACTION_CALL QuickDrop')]
+        self.assertNotIn('CaptureInventoryViews',debug)
+        self.assertIn('size>256',debug)
+        self.assertIn('reported<32',debug)
+
     def test_operational_overlay_adds_private_worker_pump_and_read_only_inventory(self):
         spec=importlib.util.spec_from_file_location('overlay',ROOT/'scripts/prepare-live-hook.py')
         overlay=importlib.util.module_from_spec(spec);spec.loader.exec_module(overlay)

@@ -14,7 +14,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v4"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v5"
 #endif
 
 namespace {
@@ -85,10 +85,11 @@ int GDIA_ACTION_CALL DebugViews(const char*,std::uint32_t length,char* response,
     GameInventoryMemory memory;std::string json="{\"candidates\":[";bool first=true;unsigned reported=0;
     for(unsigned offset=0x400;offset<=0x6000&&reported<32;offset+=8){
         std::uintptr_t sacks=0;unsigned count=0;if(!InventoryVector(memory,player+offset,8,8,sacks,count)||!count)continue;
-        std::vector<std::uintptr_t> maps;bool valid=true;for(unsigned bag=0;bag<count;++bag){std::uintptr_t sack=0;
-            if(!InventoryRead(memory,sacks+bag*8,sack)||sack<0x10000){valid=false;break;}maps.push_back(sack+0x20);}
-        std::vector<InventoryItem> items;if(!valid||!CaptureInventoryViews(memory,player+0xd88,maps,items)||items.empty())continue;
-        if(!first)json+=',';first=false;json+="{\"offset\":"+std::to_string(offset)+",\"bags\":"+std::to_string(count)+",\"items\":"+std::to_string(items.size())+"}";++reported;
+        bool valid=true;std::uint64_t nodes=0;for(unsigned bag=0;bag<count;++bag){std::uintptr_t sack=0,head=0;std::uint64_t size=0;unsigned char nil=0;
+            if(!InventoryRead(memory,sacks+bag*8,sack)||sack<0x10000||!InventoryRead(memory,sack+0x20,head)||
+               !InventoryRead(memory,sack+0x28,size)||size>256||!InventoryRead(memory,head+0x19,nil)||nil!=1){valid=false;break;}nodes+=size;}
+        if(!valid||!nodes)continue;
+        if(!first)json+=',';first=false;json+="{\"offset\":"+std::to_string(offset)+",\"bags\":"+std::to_string(count)+",\"nodes\":"+std::to_string(nodes)+"}";++reported;
     }
     json+="]}";return Write(json,response,capacity)?1:0;
 }
