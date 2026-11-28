@@ -25,9 +25,10 @@ class OverlayTests(unittest.TestCase):
         module=(ROOT/'hook/modules/InventoryActions.cpp').read_text()
         debug=module[module.index('int GDIA_ACTION_CALL DebugViews'):module.index('int GDIA_ACTION_CALL QuickDrop')]
         self.assertIn('player+0xda0,primarySack',debug)
-        self.assertIn('CaptureInventory(memory,player,raw)',debug)
+        self.assertNotIn('CaptureInventory(memory,player,raw)',debug)
         self.assertIn('\\"primaryNodes\\":',debug)
         self.assertIn('\\"extraBags\\":',debug)
+        self.assertIn('\\"primaryHeadNil\\":',debug)
 
     def test_inventory_view_probe_reports_character_id_vector(self):
         module=(ROOT/'hook/modules/InventoryActions.cpp').read_text()

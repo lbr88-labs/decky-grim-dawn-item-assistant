@@ -15,7 +15,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v10"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v11"
 #endif
 
 namespace {
@@ -92,12 +92,10 @@ int GDIA_ACTION_CALL DebugViews(const char*,std::uint32_t length,char* response,
         InventoryRead(memory,primarySack+0x20,primaryHead)&&
         InventoryRead(memory,primarySack+0x28,primaryNodes)&&primaryNodes<=256&&
         InventoryRead(memory,primaryHead+0x19,primaryNil)&&primaryNil==1;
-    std::vector<InventoryItem> raw;const bool captureOk=CaptureInventory(memory,player,raw);
     const std::string json="{\"idsOk\":"+std::string(idsOk?"true":"false")+
         ",\"ownedIds\":"+std::to_string(owned)+",\"primaryOk\":"+(primaryOk?"true":"false")+
-        ",\"primaryNodes\":"+std::to_string(primaryNodes)+",\"bagsOk\":"+(bagsOk?"true":"false")+
-        ",\"extraBags\":"+std::to_string(extra)+",\"captureOk\":"+(captureOk?"true":"false")+
-        ",\"items\":"+std::to_string(raw.size())+"}";
+        ",\"primaryNodes\":"+std::to_string(primaryNodes)+",\"primaryHeadNil\":"+std::to_string(primaryNil)+
+        ",\"bagsOk\":"+(bagsOk?"true":"false")+",\"extraBags\":"+std::to_string(extra)+"}";
     return Write(json,response,capacity)?1:0;
 }
 int GDIA_ACTION_CALL QuickDrop(const char* bytes,std::uint32_t length,char* response,std::uint32_t capacity){
