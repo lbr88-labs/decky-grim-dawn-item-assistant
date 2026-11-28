@@ -48,6 +48,9 @@ int main() {
     assert(!CaptureInventory(memory,0,items));
     Fixture(memory);memory.Put(0x10000+0x4828,std::uintptr_t(0x30000+64));memory.Put(0x10000+0x4830,std::uintptr_t(0x30000+72));
     std::uintptr_t begin=0;unsigned count=0;assert(InventoryVector(memory,0x10000+0x4820,8,8,begin,count)&&count==8);
+    Fixture(memory);assert(CaptureInventoryViews(memory,0x10000+0xd88,{0x40000+0x20},items));
+    assert(items.size()==1&&items[0].internalId==42&&items[0].bag==0);
+    assert(!CaptureInventoryViews(memory,0x10000+0xd88,{},items));
     struct Reader : InventoryReader { bool Read(std::vector<InventoryDescriptor>& value) override {
         InventoryDescriptor item;item.itemId="33333333-3333-3333-3333-333333333333";
         item.record="items/a.dbr";item.stack=3;value={item};return true;

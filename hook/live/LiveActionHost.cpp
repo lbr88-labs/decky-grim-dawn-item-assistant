@@ -51,7 +51,7 @@ CommandReply ActionHost::Invoke(const CommandInvocation& value){
             std::wstring wide(file.begin(),file.end()),path=state_->root+L"\\"+wide;
             if(!PrivateWindowsDirectory(state_->root))return {};
             HANDLE handle=CreateFileW(path.c_str(),GENERIC_READ|READ_CONTROL|FILE_READ_ATTRIBUTES,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
-            std::string actual;bool trusted=PrivateWindowsHandle(handle,false)&&HashFile(handle,actual);if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);
+            std::string actual;bool trusted=OwnedWindowsFile(handle)&&HashFile(handle,actual);if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);
             if(!trusted||actual!=expected)return {};
             HMODULE library=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);if(!library)return {};
             auto get=reinterpret_cast<GdiaGetActionModuleV1>(GetProcAddress(library,"GDIA_GetActionModuleV1"));

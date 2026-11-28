@@ -45,18 +45,19 @@ inline bool InventoryString(InventoryMemory& memory,std::uintptr_t at,std::strin
     for(std::size_t i=0;i<length;++i)if(buffer[i]<32||static_cast<unsigned char>(buffer[i])>126)return false;
     out.assign(buffer,static_cast<std::size_t>(length));return true;
 }
-inline bool CaptureInventory(InventoryMemory& memory,std::uintptr_t player,std::vector<InventoryItem>& output) {
-    output.clear();if(player<0x10000||player>UINTPTR_MAX-0x4838)return false;
-    std::uintptr_t ids=0,bags=0;unsigned count=0,bagCount=0;
-    if(!InventoryVector(memory,player+0xd88,4,256,ids,count)||
-       !InventoryVector(memory,player+0x4820,8,8,bags,bagCount)||!bagCount)return false;
+inline bool CaptureInventoryViews(InventoryMemory& memory,std::uintptr_t itemIds,
+                                  const std::vector<std::uintptr_t>& inventoryMaps,
+                                  std::vector<InventoryItem>& output) {
+    output.clear();std::uintptr_t ids=0;unsigned count=0;
+    if(!InventoryVector(memory,itemIds,4,256,ids,count)||inventoryMaps.empty()||inventoryMaps.size()>8)return false;
     std::set<unsigned> inventoryIds;
     for(unsigned i=0;i<count;++i){unsigned id=0;if(!InventoryRead(memory,ids+i*4,id)||!id||!inventoryIds.insert(id).second)return false;}
     std::map<unsigned,InventoryItem> found;
-    for(unsigned bag=0;bag<bagCount;++bag) {
-        std::uintptr_t sack=0,head=0,root=0;std::uint64_t size=0;unsigned char nil=0;
-        if(!InventoryRead(memory,bags+bag*8,sack)||!sack||!InventoryRead(memory,sack+0x20,head)||
-           !InventoryRead(memory,sack+0x28,size)||size>256||!InventoryRead(memory,head+0x19,nil)||nil!=1||
+    for(unsigned bag=0;bag<inventoryMaps.size();++bag) {
+        std::uintptr_t head=0,root=0;std::uint64_t size=0;unsigned char nil=0;
+        const auto map=inventoryMaps[bag];
+        if(!map||!InventoryRead(memory,map,head)||
+           !InventoryRead(memory,map+8,size)||size>256||!InventoryRead(memory,head+0x19,nil)||nil!=1||
            !InventoryRead(memory,head+8,root))return false;
         std::vector<std::uintptr_t> pending{root};std::set<std::uintptr_t> seen;
         while(!pending.empty()) {
@@ -96,5 +97,14 @@ inline bool CaptureInventory(InventoryMemory& memory,std::uintptr_t player,std::
         result.push_back(item);
     }
     output.swap(result);return true;
+}
+inline bool CaptureInventory(InventoryMemory& memory,std::uintptr_t player,std::vector<InventoryItem>& output) {
+    output.clear();if(player<0x10000||player>UINTPTR_MAX-0x4838)return false;
+    std::uintptr_t bags=0;unsigned bagCount=0;
+    if(!InventoryVector(memory,player+0x4820,8,8,bags,bagCount)||!bagCount)return false;
+    std::vector<std::uintptr_t> maps;
+    for(unsigned bag=0;bag<bagCount;++bag){std::uintptr_t sack=0;
+        if(!InventoryRead(memory,bags+bag*8,sack)||!sack)return false;maps.push_back(sack+0x20);}
+    return CaptureInventoryViews(memory,player+0xd88,maps,output);
 }
 } }

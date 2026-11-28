@@ -44,4 +44,19 @@ inline bool PrivateWindowsDirectory(const std::wstring& path){
         nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
     bool ok=PrivateWindowsHandle(directory,true);if(directory!=INVALID_HANDLE_VALUE)CloseHandle(directory);return ok;
 }
+// Module files are immutable-by-hash inputs inside a protected, owner-only
+// directory. Wine does not reliably preserve SE_DACL_PROTECTED on regular
+// files created from the Linux side, so require the current owner and a plain
+// non-directory disk file here; the parent directory and SHA-256 remain the
+// authorization boundary.
+inline bool OwnedWindowsFile(HANDLE file){
+    BY_HANDLE_FILE_INFORMATION information={};
+    if(file==INVALID_HANDLE_VALUE||GetFileType(file)!=FILE_TYPE_DISK||!GetFileInformationByHandle(file,&information)||
+       (information.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)))return false;
+    alignas(TOKEN_USER) BYTE userBytes[1024];if(!CurrentWindowsUser(userBytes,sizeof userBytes))return false;
+    PSID owner=nullptr;PSECURITY_DESCRIPTOR descriptor=nullptr;
+    if(GetSecurityInfo(file,SE_FILE_OBJECT,OWNER_SECURITY_INFORMATION,&owner,nullptr,nullptr,nullptr,&descriptor)!=ERROR_SUCCESS)return false;
+    bool ok=owner&&IsValidSid(owner)&&EqualSid(owner,reinterpret_cast<TOKEN_USER*>(userBytes)->User.Sid);
+    LocalFree(descriptor);return ok;
+}
 } }

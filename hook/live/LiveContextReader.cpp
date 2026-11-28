@@ -21,6 +21,10 @@ namespace {
 using namespace gdia::live;
 typedef bool (__fastcall* BoolGetter)(void*);
 typedef void* (__fastcall* PlayerGetter)(void*);
+typedef void* (__fastcall* InventoryItemsGetter)(void*);
+typedef void* (__fastcall* SackGetter)(void*,int);
+typedef void* (__fastcall* SackInventoryGetter)(void*);
+typedef unsigned (__cdecl* MaximumSacksGetter)();
 
 std::atomic<bool> ready(false);
 std::atomic<DWORD> gameThread(0);
@@ -36,6 +40,10 @@ typedef void* (__fastcall* ManagerGetter)();
 typedef void* (__fastcall* ObjectLookup)(void*,unsigned);
 ManagerGetter getManager=nullptr;
 ObjectLookup lookupObject=nullptr;
+InventoryItemsGetter inventoryItems=nullptr;
+SackGetter getSack=nullptr;
+SackInventoryGetter sackInventory=nullptr;
+MaximumSacksGetter maximumSacks=nullptr;
 std::uintptr_t currentPlayer=0;
 std::string characterId;
 std::map<unsigned,std::pair<std::uintptr_t,std::pair<std::string,std::string>>> identities;
@@ -97,7 +105,14 @@ class ObservedInventory : public InventoryReader {
 public:
     bool Read(std::vector<InventoryDescriptor>& out) override {
         Context context;if(!tracker.Read(NowForReader(),context)||!context.worldLoaded||!currentPlayer)return false;
-        std::vector<InventoryItem> raw;if(!CaptureInventory(inventoryMemory,currentPlayer,raw))return false;
+        void* ids=nullptr;unsigned maximum=0;std::vector<std::uintptr_t> maps;
+        __try {
+            ids=inventoryItems(reinterpret_cast<void*>(currentPlayer));maximum=maximumSacks();
+            if(maximum<1||maximum>8)return false;
+            for(unsigned index=0;index<maximum;++index){void* sack=getSack(reinterpret_cast<void*>(currentPlayer),static_cast<int>(index));
+                if(sack){void* map=sackInventory(sack);if(!map)return false;maps.push_back(reinterpret_cast<std::uintptr_t>(map));}}
+        } __except(EXCEPTION_EXECUTE_HANDLER){return false;}
+        std::vector<InventoryItem> raw;if(!ids||!CaptureInventoryViews(inventoryMemory,reinterpret_cast<std::uintptr_t>(ids),maps,raw))return false;
         std::vector<InventoryDescriptor> result;decltype(identities) next;
         for(const auto& item:raw){
             std::string fingerprint;if(!HashBytes(item.fingerprintMaterial,fingerprint))return false;
@@ -232,6 +247,11 @@ void LiveContextInitialize() {
     const unsigned char lookupPrologue[]={0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x18,0x89,0x54,0x24,0x10,0x57};
     if(!getManager||!CopySafely(base+0x19d40,actual,sizeof lookupPrologue)||std::memcmp(actual,lookupPrologue,sizeof lookupPrologue))return;
     lookupObject=reinterpret_cast<ObjectLookup>(base+0x19d40);
+    inventoryItems=reinterpret_cast<InventoryItemsGetter>(GetProcAddress(module,"?GetInventoryItems@Character@GAME@@QEBAAEBV?$vector@I@mem@@XZ"));
+    getSack=reinterpret_cast<SackGetter>(GetProcAddress(module,"?GetSack@Player@GAME@@QEAAPEAVInventorySack@2@H@Z"));
+    sackInventory=reinterpret_cast<SackInventoryGetter>(GetProcAddress(module,"?GetInventory@InventorySack@GAME@@QEBAAEBV?$map@IVRect@GAME@@@mem@@XZ"));
+    maximumSacks=reinterpret_cast<MaximumSacksGetter>(GetProcAddress(module,"?GetMaximumSacks@Player@GAME@@SAIXZ"));
+    if(!inventoryItems||!getSack||!sackInventory||!maximumSacks)return;
     GUID id;
     if (CoCreateGuid(&id) != S_OK) return;
     char session[37];
