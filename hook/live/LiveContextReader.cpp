@@ -92,18 +92,12 @@ class GameInventoryMemory : public InventoryMemory {
 public:
     bool Read(std::uintptr_t address,void* out,std::size_t size) override {return CopySafely(address,out,size);}
     std::uintptr_t Resolve(unsigned id) override {
-        auto object=ResolveSafely(id);std::uintptr_t table=0,typeGetter=0;unsigned char code[8]={};
-        if(!object||!InventoryRead(*this,object,table)||!InventoryRead(*this,table,typeGetter)||
-           !Read(typeGetter,code,8)||code[0]!=0x48||code[1]!=0x8d||code[2]!=0x05||code[7]!=0xc3)return 0;
-        const auto base=reinterpret_cast<std::uintptr_t>(module);
-        if(typeGetter<base||typeGetter>=base+0x5ee000)return 0;
-        std::int32_t displacement;std::memcpy(&displacement,code+3,4);
-        auto type=static_cast<std::uintptr_t>(typeGetter+7+displacement);
-        for(unsigned i=0;i<16&&type;++i){
-            if(type==base+0xa5b8a0)return object;
-            if(type<base+0x600000||type>=base+0xae5000||!InventoryRead(*this,type+0x10,type))return 0;
-        }
-        return 0;
+        // The id is accepted only after it appears in both the player's
+        // exported inventory-id vector and an exported sack map. Resolve it
+        // through ObjectManager, then validate the replica's own id and all
+        // bounded fields below; a compiler-specific RTTI prologue heuristic
+        // is redundant here and rejected valid live items under Wine.
+        return ResolveSafely(id);
     }
 } inventoryMemory;
 class ObservedInventory : public InventoryReader {
