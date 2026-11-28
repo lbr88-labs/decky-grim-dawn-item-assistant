@@ -10,7 +10,7 @@ from merchant_cleanup import classify, shop
 class MerchantRules(unittest.TestCase):
     def setUp(self):
         self.item = dict(record="records/items/gearhead/test.dbr", stack=1, prefix="", suffix="", component="", augment="")
-        self.profile = dict(reserveRecords=[], masteryPaths=["/playerclass08/"])
+        self.profile = dict(reserveRecords=[], masteryPaths=["/playerclass08/"], allocation={"skillRecords":set(), "summons":{"summon_record"}})
         self.data = {self.item["record"]: dict(Class="ArmorProtective_Head", itemClassification="Common", defensiveProtection=20),
                      "worn": dict(Class="ArmorProtective_Head", defensiveProtection=100)}
         self.db = Mock()

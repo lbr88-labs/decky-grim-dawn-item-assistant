@@ -86,13 +86,33 @@ def ellis_trade_visible():
         return False
 
 
+def allocated_build(db, ranks, lookup):
+    """Resolve the current skill allocation to game records for this snapshot."""
+    tags = [tag for tag, rank in ranks.items() if rank["level"] > 0]
+    if not tags:
+        return {"skillRecords": set(), "summons": set()}
+    placeholders = ",".join("?" for _ in tags)
+    records = {row[0].lower() for row in db.execute(
+        "SELECT DISTINCT b.baserecord FROM DatabaseItemStat_v2 s JOIN DatabaseItem_v2 b "
+        "USING(id_databaseitem) WHERE s.stat='skillDisplayName' AND s.textvalue IN (" +
+        placeholders + ") AND b.baserecord LIKE 'records/skills/playerclass%'", tags)}
+    summons = {record for record in records if lookup(record).get("spawnObjects")}
+    return {"skillRecords": records, "summons": summons}
+
+
 def pet_build_role(parts, profile):
     # Inspect every affix before deciding that an item belongs to another build.
     keys = {key for part in parts for key in part}
     skills = {str(value).lower() for part in parts for key, value in part.items()
               if key.startswith("augmentSkillName")}
-    own_skill = any(path in skill for skill in skills for path in profile["masteryPaths"])
-    if own_skill or any("pet" in key.lower() or key.startswith("augmentMastery") for key in keys):
+    allocation = profile["allocation"]
+    own_skill = bool(skills & allocation["skillRecords"])
+    pet_relevant = bool(allocation["summons"]) and any("pet" in key.lower() for key in keys)
+    if own_skill or pet_relevant:
+        return "build_review"
+    if any(key.startswith("augmentMastery") for key in keys):
+        return "review_mastery"
+    if any(path in skill for skill in skills for path in profile["masteryPaths"]):
         return "build_review"
     if any(key.startswith("itemSkill") for key in keys):
         return "review_granted_skill"
@@ -144,6 +164,7 @@ def run(bridge, db, profile, sell):
     worn = bridge.invoke("equipment.records")
     items = bags()
     ranks = {r["tag"]: r for r in bridge.invoke("skills.ranks")["skills"]}
+    profile = dict(profile, allocation=allocated_build(db, ranks, lookup))
     comparisons = []
     groups = Counter()
     selected = []
