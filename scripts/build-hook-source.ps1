@@ -71,7 +71,7 @@ try {
         $inputs | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$OutputDir/build-inputs.json"
         if ($LiveContextReader) {
             $adapterSources = @("$scratch/HookDll/Hook/LiveContextReader.cpp")
-            if ($LiveInventoryPump) { $adapterSources += "$scratch/HookDll/Hook/LiveReadPump.cpp" }
+            if ($LiveInventoryPump) { $adapterSources += @("$scratch/HookDll/Hook/LiveReadPump.cpp", "$scratch/HookDll/Hook/LiveActionHost.cpp") }
             Invoke-Checked cl.exe (@('/nologo', '/std:c++14', '/EHsc', '/W4', '/DWIN32_LEAN_AND_MEAN',
                 "/I$scratch/HookDll/Hook", "$PSScriptRoot/../tests/windows_context_reader_test.cpp",
                 "/Fe:$OutputDir/context-adapter-test.exe", "/Fo:$OutputDir/") + $adapterSources + @('/link', 'ole32.lib', 'advapi32.lib'))

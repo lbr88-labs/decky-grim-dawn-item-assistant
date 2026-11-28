@@ -205,8 +205,11 @@ private:
         if(result.commandPayload.size()>4096)return Failure(Error::Backpressure);
         return result;
     }
-    static bool ActionName(const std::string& value){if(value.empty()||value.size()>64)return false;
-        for(char c:value)if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;return true;}
+    static bool ActionName(const std::string& value){
+        if(value.empty()||value.size()>64)return false;
+        for(char c:value){if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;}
+        return true;
+    }
     void Overflow() { queue_.clear(); queue_.push_back(Event{true, {}}); needsResync_ = true; }
     std::string session_;
     bool supported_, negotiated_ = false, subscribed_ = false, needsResync_ = false;
