@@ -4,6 +4,7 @@
 #include <Windows.h>
 #include <wincrypt.h>
 #include <map>
+#include <vector>
 
 namespace gdia { namespace live { namespace {
 void* GDIA_ACTION_CALL ResolveExport(const wchar_t* module,const char* symbol){
@@ -32,14 +33,14 @@ bool JsonString(const std::string& json,const std::string& key,std::string& valu
 
 struct ActionHost::State{
     struct Loaded{HMODULE handle=nullptr;const GdiaActionModuleV1* module=nullptr;};
-    std::wstring root;ResolveItemCallback resolveItem=nullptr;void* (*engine)()=nullptr;void* (*player)()=nullptr;
+    std::wstring root;void* (*engine)()=nullptr;void* (*player)()=nullptr;void* (*resolveObject)(std::uint32_t)=nullptr;
     std::map<std::string,Loaded> modules;std::map<std::string,std::pair<std::string,GdiaInvokeActionV1>> actions;
 };
 ActionHost::ActionHost():state_(new State){}ActionHost::~ActionHost(){
     for(auto& pair:state_->modules){if(pair.second.module&&pair.second.module->shutdown)pair.second.module->shutdown();if(pair.second.handle)FreeLibrary(pair.second.handle);}delete state_;
 }
-void ActionHost::Initialize(ResolveItemCallback resolveItem,void* (*engine)(),void* (*player)()){
-    state_->resolveItem=resolveItem;state_->engine=engine;state_->player=player;wchar_t root[32768];DWORD n=GetEnvironmentVariableW(L"GDIA_LIVE_INTEGRATION_ROOT",root,32768);
+void ActionHost::Initialize(void* (*engine)(),void* (*player)(),void* (*resolveObject)(std::uint32_t)){
+    state_->engine=engine;state_->player=player;state_->resolveObject=resolveObject;wchar_t root[32768];DWORD n=GetEnvironmentVariableW(L"GDIA_LIVE_INTEGRATION_ROOT",root,32768);
     if(n&&n<32768)state_->root=std::wstring(root)+L"\\modules";
 }
 bool ActionHost::Available(const std::string& action) const{return action=="agent.load_module"||action=="agent.unload_module"||state_->actions.count(action);}
@@ -55,9 +56,9 @@ CommandReply ActionHost::Invoke(const CommandInvocation& value){
             if(!trusted||actual!=expected)return {};
             HMODULE library=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);if(!library)return {};
             auto get=reinterpret_cast<GdiaGetActionModuleV1>(GetProcAddress(library,"GDIA_GetActionModuleV1"));
-            GdiaActionHostV1 host={sizeof host,1,ResolveExport,state_->resolveItem,state_->engine,state_->player};
+            GdiaActionHostV1 host={sizeof host,2,ResolveExport,state_->engine,state_->player,state_->resolveObject};
             const auto module=get?get(&host):nullptr;std::string moduleId=module&&module->moduleId?module->moduleId:"";
-            bool valid=module&&module->size==sizeof *module&&module->abiVersion==1&&Name(moduleId)&&module->actionCount&&module->actionCount<=64&&module->actions;
+            bool valid=module&&module->size==sizeof *module&&module->abiVersion==2&&Name(moduleId)&&module->actionCount&&module->actionCount<=64&&module->actions;
             for(unsigned i=0;valid&&i<module->actionCount;++i){std::string name=module->actions[i].name?module->actions[i].name:"";valid=Name(name)&&module->actions[i].invoke&&!state_->actions.count(name);}
             if(!valid||state_->modules.count(moduleId)){FreeLibrary(library);return {};}
             state_->modules[moduleId]={library,module};for(unsigned i=0;i<module->actionCount;++i)state_->actions[module->actions[i].name]={moduleId,module->actions[i].invoke};
@@ -69,9 +70,9 @@ CommandReply ActionHost::Invoke(const CommandInvocation& value){
             if(found->second.module->shutdown)found->second.module->shutdown();FreeLibrary(found->second.handle);state_->modules.erase(found);return {CommandOutcome::Applied,"{}"};
         }
         auto action=state_->actions.find(value.action);if(action==state_->actions.end())return {};
-        char response[4097]={};int result=action->second.second(value.payload.data(),static_cast<unsigned>(value.payload.size()),response,4096);
+        std::vector<char> response(60001);int result=action->second.second(value.payload.data(),static_cast<unsigned>(value.payload.size()),response.data(),60000);
         if(result<0||result>2||!response[0])return {result==2?CommandOutcome::Uncertain:CommandOutcome::Rejected,""};
-        return {result==1?CommandOutcome::Applied:result==2?CommandOutcome::Uncertain:CommandOutcome::Rejected,response};
+        return {result==1?CommandOutcome::Applied:result==2?CommandOutcome::Uncertain:CommandOutcome::Rejected,response.data()};
     }catch(...){return {};}
 }
 } }

@@ -202,7 +202,7 @@ private:
         if(request.expectedGeneration!=generation_)return Failure(Error::ResyncRequired);
         CommandInvocation value{request.action,request.payload,request.idempotencyKey};
         Result result;auto reply=commands_->Invoke(value);result.commandOutcome=reply.outcome;result.commandPayload=reply.payload;
-        if(result.commandPayload.size()>4096)return Failure(Error::Backpressure);
+        if(result.commandPayload.size()>60000)return Failure(Error::Backpressure);
         return result;
     }
     static bool ActionName(const std::string& value){

@@ -9,6 +9,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class OverlayTests(unittest.TestCase):
+    def test_inventory_reader_and_identity_are_owned_by_hot_reloadable_module(self):
+        resident=(ROOT/'hook/live/LiveContextReader.cpp').read_text()
+        module=(ROOT/'hook/modules/InventoryActions.cpp').read_text()
+        abi=(ROOT/'hook/live/LiveActionAbi.h').read_text()
+        self.assertNotIn('LiveInventoryReaderCore.h',resident)
+        self.assertNotIn('CaptureInventory(',resident)
+        self.assertNotIn('resolveItem',abi)
+        self.assertIn('CaptureInventory(memory,player,raw)',module)
+        self.assertIn('{"inventory.snapshot",Snapshot}',module)
+        self.assertIn('{"item.quick_drop",QuickDrop}',module)
+        self.assertIn('GDIA_INVENTORY_MODULE_REVISION',module)
+
     def test_operational_overlay_adds_private_worker_pump_and_read_only_inventory(self):
         spec=importlib.util.spec_from_file_location('overlay',ROOT/'scripts/prepare-live-hook.py')
         overlay=importlib.util.module_from_spec(spec);spec.loader.exec_module(overlay)

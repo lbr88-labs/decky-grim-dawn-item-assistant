@@ -11,10 +11,9 @@ extern "C" {
 struct GdiaActionHostV1 {
     std::uint32_t size,abiVersion;
     void* (GDIA_ACTION_CALL *resolveExport)(const wchar_t* module,const char* symbol);
-    bool (GDIA_ACTION_CALL *resolveItem)(const char* opaqueId,const char* fingerprint,
-                                        std::uint32_t* internalId,void** object);
     void* (GDIA_ACTION_CALL *gameEngine)();
     void* (GDIA_ACTION_CALL *player)();
+    void* (GDIA_ACTION_CALL *resolveObjectId)(std::uint32_t internalId);
 };
 typedef int (GDIA_ACTION_CALL *GdiaInvokeActionV1)(const char* payload,std::uint32_t payloadBytes,
                                                    char* response,std::uint32_t responseCapacity);
