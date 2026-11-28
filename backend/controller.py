@@ -100,6 +100,9 @@ class GdiaController:
     def integration_connect(self) -> dict:
         return self.integration.connect()
 
+    def list_live_modules(self) -> list:
+        return self.integration.list_modules()
+
     def integration_snapshot(self, domain: str) -> dict:
         return self.integration.snapshot(domain)
 

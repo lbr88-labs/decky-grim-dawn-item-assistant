@@ -4,6 +4,7 @@
 #include <Windows.h>
 #include <wincrypt.h>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace gdia { namespace live { namespace {
@@ -24,6 +25,9 @@ bool Name(const std::string& value){
     for(char c:value){if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;}
     return true;
 }
+bool ManagementAction(const std::string& name){
+    return name=="agent.load_module" || name=="agent.unload_module" || name=="agent.list_modules";
+}
 bool JsonString(const std::string& json,const std::string& key,std::string& value){
     const std::string field="\""+key+"\"";auto at=json.find(field);if(at==std::string::npos||json.find(field,at+field.size())!=std::string::npos)return false;
     at=json.find(':',at+field.size());if(at==std::string::npos)return false;at=json.find('"',at+1);if(at==std::string::npos)return false;
@@ -43,9 +47,29 @@ void ActionHost::Initialize(void* (*engine)(),void* (*player)(),void* (*resolveO
     state_->engine=engine;state_->player=player;state_->resolveObject=resolveObject;wchar_t root[32768];DWORD n=GetEnvironmentVariableW(L"GDIA_LIVE_INTEGRATION_ROOT",root,32768);
     if(n&&n<32768)state_->root=std::wstring(root)+L"\\modules";
 }
-bool ActionHost::Available(const std::string& action) const{return action=="agent.load_module"||action=="agent.unload_module"||state_->actions.count(action);}
+bool ActionHost::Available(const std::string& action) const{return ManagementAction(action)||state_->actions.count(action);}
 CommandReply ActionHost::Invoke(const CommandInvocation& value){
     try{
+        if(value.action=="agent.list_modules"){
+            if(value.payload!="{}")return {};
+            std::string result="{\"modules\":[";
+            bool first=true;
+            for(const auto& entry:state_->modules){
+                if(!first)result+=',';
+                first=false;
+                result+="{\"id\":\""+entry.first+"\",\"actions\":[";
+                const auto module=entry.second.module;
+                for(unsigned i=0;i<module->actionCount;++i){
+                    if(i)result+=',';
+                    result+='"';
+                    result+=module->actions[i].name;
+                    result+='"';
+                }
+                result+="]}";
+                if(result.size()>59998)return {};
+            }
+            return {CommandOutcome::Applied,result+"]}"};
+        }
         if(value.action=="agent.load_module"){
             std::string file,expected;if(!JsonString(value.payload,"file",file)||!JsonString(value.payload,"sha256",expected))return {};
             if(file.empty()||file.size()>128||file.find_first_of("/\\:")!=std::string::npos||file.size()<5||file.substr(file.size()-4)!=".dll"||expected.size()!=64||state_->root.empty())return {};
@@ -59,7 +83,8 @@ CommandReply ActionHost::Invoke(const CommandInvocation& value){
             GdiaActionHostV1 host={sizeof host,2,ResolveExport,state_->engine,state_->player,state_->resolveObject};
             const auto module=get?get(&host):nullptr;std::string moduleId=module&&module->moduleId?module->moduleId:"";
             bool valid=module&&module->size==sizeof *module&&module->abiVersion==2&&Name(moduleId)&&module->actionCount&&module->actionCount<=64&&module->actions;
-            for(unsigned i=0;valid&&i<module->actionCount;++i){std::string name=module->actions[i].name?module->actions[i].name:"";valid=Name(name)&&module->actions[i].invoke&&!state_->actions.count(name);}
+            std::set<std::string> declared;
+            for(unsigned i=0;valid&&i<module->actionCount;++i){std::string name=module->actions[i].name?module->actions[i].name:"";valid=Name(name)&&!ManagementAction(name)&&declared.insert(name).second&&module->actions[i].invoke&&!state_->actions.count(name);}
             if(!valid||state_->modules.count(moduleId)){FreeLibrary(library);return {};}
             state_->modules[moduleId]={library,module};for(unsigned i=0;i<module->actionCount;++i)state_->actions[module->actions[i].name]={moduleId,module->actions[i].invoke};
             return {CommandOutcome::Applied,"{\"moduleId\":\""+moduleId+"\"}"};

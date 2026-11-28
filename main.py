@@ -121,6 +121,9 @@ class Plugin:
     async def get_live_manifest(self):
         return await self._integration_read(self._controller.integration_connect)
 
+    async def get_live_modules(self):
+        return await self._integration_read(self._controller.list_live_modules)
+
     async def get_live_snapshot(self, domain):
         return await self._integration_read(self._controller.integration_snapshot, domain)
 

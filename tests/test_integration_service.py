@@ -58,6 +58,8 @@ class Harness:
             result = {"protocol": 2, "sessionId": SESSION}
         elif verb in ("snapshot", "resync"):
             result = self.next_snapshot
+        elif verb == "invoke" and request["action"] == "agent.list_modules":
+            result = {"outcome":"applied", "payload":{"modules":self.modules}}
         elif verb == "subscribe":
             result = {"subscriptionId": "cff050c8-546c-4ebc-8ca9-615a266a8830"}
         elif verb == "poll":
@@ -77,6 +79,16 @@ class IntegrationServiceTests(unittest.TestCase):
         with self.assertRaises(ProtocolError) as caught:
             operation()
         self.assertEqual(caught.exception.code, code)
+
+    def test_module_catalog_tracks_loaded_actions_across_calls(self):
+        self.service.connect()
+        self.transport.modules = []
+        self.assertEqual(self.service.list_modules(), [])
+        self.transport.modules = [{"id":"journal", "actions":["quest.read"]}]
+        self.assertEqual(self.service.list_modules(), self.transport.modules)
+        self.assertEqual(self.transport.calls[-1]["expectedGeneration"], 1)
+        self.transport.modules.append({"id":"other", "actions":["quest.read"]})
+        self.assert_code("invalid_response", self.service.list_modules)
 
     def test_negotiation_discovers_unavailable_domains_and_never_sends_mutations(self):
         self.service.connect()

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import stat
 import time
 import uuid
@@ -79,6 +80,34 @@ class IntegrationService:
                 raise ProtocolError("invalid_response")
             self.manifest = copy.deepcopy(manifest)
             return copy.deepcopy(manifest)
+
+    def list_modules(self):
+        """Read the current native registry for any application client."""
+        with self._lock:
+            context = self.snapshot("context")
+            reply = self._exchange("invoke", action="agent.list_modules", payload={},
+                                   expectedGeneration=context["generation"],
+                                   sessionId=context["sessionId"], idempotencyKey=str(uuid.uuid4()))
+            if not isinstance(reply, dict) or reply.get("outcome") != "applied":
+                raise ProtocolError("invalid_response")
+            payload = reply.get("payload")
+            if not isinstance(payload, dict) or not isinstance(payload.get("modules"), list):
+                raise ProtocolError("invalid_response")
+            seen_modules, seen_actions = set(), set()
+            for module in payload["modules"]:
+                if not isinstance(module, dict) or set(module) != {"id", "actions"}:
+                    raise ProtocolError("invalid_response")
+                name, actions = module["id"], module["actions"]
+                if not isinstance(actions, list) or not 1 <= len(actions) <= 64:
+                    raise ProtocolError("invalid_response")
+                if not all(isinstance(key, str) and re.fullmatch(r"[a-z0-9._-]{1,64}", key)
+                           for key in [name, *actions]):
+                    raise ProtocolError("invalid_response")
+                if name in seen_modules or len(set(actions)) != len(actions) or seen_actions.intersection(actions):
+                    raise ProtocolError("invalid_response")
+                seen_modules.add(name)
+                seen_actions.update(actions)
+            return payload["modules"]
 
     def _capability(self, domain):
         if self.manifest is None:
