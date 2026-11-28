@@ -21,12 +21,13 @@ class OverlayTests(unittest.TestCase):
         self.assertIn('{"item.quick_drop",QuickDrop}',module)
         self.assertIn('GDIA_INVENTORY_MODULE_REVISION',module)
 
-    def test_inventory_view_probe_is_bounded_to_map_headers(self):
+    def test_inventory_view_probe_reports_vectors_without_tree_traversal(self):
         module=(ROOT/'hook/modules/InventoryActions.cpp').read_text()
         debug=module[module.index('int GDIA_ACTION_CALL DebugViews'):module.index('int GDIA_ACTION_CALL QuickDrop')]
         self.assertNotIn('CaptureInventoryViews',debug)
-        self.assertIn('size>256',debug)
+        self.assertNotIn('sack+0x20',debug)
         self.assertIn('reported<32',debug)
+        self.assertIn('\\"bags\\":',debug)
 
     def test_inventory_view_probe_scans_one_caller_selected_chunk(self):
         module=(ROOT/'hook/modules/InventoryActions.cpp').read_text()
