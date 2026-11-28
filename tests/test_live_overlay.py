@@ -62,6 +62,7 @@ class OverlayTests(unittest.TestCase):
             overlay.apply_overlay(Path(temporary),context_reader=True,inventory_pump=True)
             self.assertTrue((hook/'LiveReadPump.cpp').exists())
             self.assertTrue((hook/'LiveInventoryReaderCore.h').exists())
+            self.assertTrue((hook/'LiveReagentDepositCore.h').exists())
             self.assertIn('LiveReadPumpPoll();',(hook/'dllmain.cpp').read_text())
             self.assertIn('WaitForSingleObject(g_hEvent, 10)',(hook/'dllmain.cpp').read_text())
             self.assertEqual(len(ET.parse(hook/'Custom.vcxproj').findall('.//{*}ClCompile[@Include="LiveReadPump.cpp"]')),1)
