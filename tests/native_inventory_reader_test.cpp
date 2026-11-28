@@ -44,10 +44,10 @@ int main() {
     assert(items[0].record=="items/a.dbr"&&items[0].stack==3&&items[0].bag==1&&items[0].x==16&&items[0].y==32);
     assert(CaptureOwnedInventory(memory,0x10000+0xd88,items)&&items.size()==1&&items[0].record=="items/a.dbr");
     assert(CaptureOwnedCharacterInventory(memory,0x10000,items)&&items.size()==1);
+    assert(memory.bytes==before); // Entire fixture is unchanged by traversal.
     Fixture(memory);memory.Put(0x10000+0x5d0,std::uintptr_t(0x22000));
     memory.Put(0x10000+0x5d8,std::uintptr_t(0x22001));memory.Put(0x10000+0x5e0,std::uintptr_t(0x22001));
     assert(CaptureOwnedCharacterInventory(memory,0x10000,items)&&items.size()==1);
-    assert(memory.bytes==before); // Entire fixture is unchanged by traversal.
     memory.Put(0x10000+0xd90,std::uintptr_t(0x20000+1028));assert(!CaptureInventory(memory,0x10000,items)&&items.empty());
     Fixture(memory);memory.Put(0x60000,std::uintptr_t(0x60000));assert(!CaptureInventory(memory,0x10000,items));
     Fixture(memory);memory.Put(0x10000+0x4828,std::uintptr_t(0x30000+72));assert(!CaptureInventory(memory,0x10000,items));
