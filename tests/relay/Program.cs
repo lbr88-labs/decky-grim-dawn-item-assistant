@@ -48,8 +48,8 @@ Require(Parse(paged.Handle(pageRequest,1000)).GetProperty("error").GetProperty("
 var invoked=new LiveIntegrationRelay(packet=>{
     Require(packet.Length==4683&&BitConverter.ToUInt32(packet,12)==6);
     Require(Encoding.ASCII.GetString(packet,472,65).TrimEnd('\0')=="test.echo");
-    Require(BitConverter.ToUInt64(packet,574)==7&&BitConverter.ToUInt32(packet,582)==11);
-    Require(Encoding.UTF8.GetString(packet,586,11)=="{\"x\":true}");
+    Require(BitConverter.ToUInt64(packet,574)==7&&BitConverter.ToUInt32(packet,582)==10);
+    Require(Encoding.UTF8.GetString(packet,586,10)=="{\"x\":true}");
     string id=Encoding.ASCII.GetString(packet,32,36);
     return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new{protocol=2,requestId=id,ok=true,result=new{outcome="applied",payload=new{x=true}}}));
 });

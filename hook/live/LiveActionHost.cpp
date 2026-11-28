@@ -3,11 +3,7 @@
 #include "LivePrivateWindows.h"
 #include <Windows.h>
 #include <wincrypt.h>
-#include <boost/property_tree/json_parser.hpp>
-#include <boost/property_tree/ptree.hpp>
 #include <map>
-#include <memory>
-#include <sstream>
 
 namespace gdia { namespace live { namespace {
 void* GDIA_ACTION_CALL ResolveExport(const wchar_t* module,const char* symbol){
@@ -17,12 +13,21 @@ bool HashFile(HANDLE file,std::string& hex){
     LARGE_INTEGER zero={};if(!SetFilePointerEx(file,zero,nullptr,FILE_BEGIN))return false;
     HCRYPTPROV provider=0;HCRYPTHASH hash=0;bool ok=CryptAcquireContextW(&provider,nullptr,nullptr,PROV_RSA_AES,CRYPT_VERIFYCONTEXT)&&CryptCreateHash(provider,CALG_SHA_256,0,0,&hash);
     BYTE buffer[65536],digest[32];DWORD read=0,size=sizeof digest;
-    while(ok&&ReadFile(file,buffer,sizeof buffer,&read,nullptr)&&read)ok=CryptHashData(hash,buffer,read,0)!=FALSE;
-    if(ok)ok=GetLastError()==ERROR_SUCCESS&&CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0)&&size==32;
+    while(ok){if(!ReadFile(file,buffer,sizeof buffer,&read,nullptr)){ok=false;break;}if(!read)break;ok=CryptHashData(hash,buffer,read,0)!=FALSE;}
+    if(ok)ok=CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0)&&size==32;
     if(ok){static const char d[]="0123456789abcdef";for(BYTE b:digest){hex+=d[b>>4];hex+=d[b&15];}}
     if(hash)CryptDestroyHash(hash);if(provider)CryptReleaseContext(provider,0);return ok;
 }
-bool Name(const std::string& value){if(value.empty()||value.size()>64)return false;for(char c:value)if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;return true;}
+bool Name(const std::string& value){
+    if(value.empty()||value.size()>64)return false;
+    for(char c:value){if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;}
+    return true;
+}
+bool JsonString(const std::string& json,const std::string& key,std::string& value){
+    const std::string field="\""+key+"\"";auto at=json.find(field);if(at==std::string::npos||json.find(field,at+field.size())!=std::string::npos)return false;
+    at=json.find(':',at+field.size());if(at==std::string::npos)return false;at=json.find('"',at+1);if(at==std::string::npos)return false;
+    auto end=json.find('"',at+1);if(end==std::string::npos||json.find('\\',at+1)<end)return false;value=json.substr(at+1,end-at-1);return true;
+}
 } 
 
 struct ActionHost::State{
@@ -40,9 +45,8 @@ void ActionHost::Initialize(ResolveItemCallback resolveItem,void* (*engine)(),vo
 bool ActionHost::Available(const std::string& action) const{return action=="agent.load_module"||action=="agent.unload_module"||state_->actions.count(action);}
 CommandReply ActionHost::Invoke(const CommandInvocation& value){
     try{
-        boost::property_tree::ptree input;std::istringstream stream(value.payload);boost::property_tree::read_json(stream,input);
         if(value.action=="agent.load_module"){
-            const auto file=input.get<std::string>("file"),expected=input.get<std::string>("sha256");
+            std::string file,expected;if(!JsonString(value.payload,"file",file)||!JsonString(value.payload,"sha256",expected))return {};
             if(file.empty()||file.size()>128||file.find_first_of("/\\:")!=std::string::npos||file.size()<5||file.substr(file.size()-4)!=".dll"||expected.size()!=64||state_->root.empty())return {};
             std::wstring wide(file.begin(),file.end()),path=state_->root+L"\\"+wide;
             if(!PrivateWindowsDirectory(state_->root))return {};
@@ -60,7 +64,7 @@ CommandReply ActionHost::Invoke(const CommandInvocation& value){
             return {CommandOutcome::Applied,"{\"moduleId\":\""+moduleId+"\"}"};
         }
         if(value.action=="agent.unload_module"){
-            auto id=input.get<std::string>("moduleId");auto found=state_->modules.find(id);if(found==state_->modules.end())return {};
+            std::string id;if(!JsonString(value.payload,"moduleId",id))return {};auto found=state_->modules.find(id);if(found==state_->modules.end())return {};
             for(auto it=state_->actions.begin();it!=state_->actions.end();)if(it->second.first==id)it=state_->actions.erase(it);else ++it;
             if(found->second.module->shutdown)found->second.module->shutdown();FreeLibrary(found->second.handle);state_->modules.erase(found);return {CommandOutcome::Applied,"{}"};
         }
