@@ -4,6 +4,7 @@
 #include <objbase.h>
 #include <wincrypt.h>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -14,7 +15,7 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ole32.lib")
 #ifndef GDIA_INVENTORY_MODULE_REVISION
-#define GDIA_INVENTORY_MODULE_REVISION "module-v5"
+#define GDIA_INVENTORY_MODULE_REVISION "module-v6"
 #endif
 
 namespace {
@@ -80,10 +81,13 @@ int GDIA_ACTION_CALL Snapshot(const char*,std::uint32_t length,char* response,st
     }
     json+="]}";if(!Write(json,response,capacity))return 0;identities.swap(next);return 1;
 }
-int GDIA_ACTION_CALL DebugViews(const char*,std::uint32_t length,char* response,std::uint32_t capacity){
-    if(!ready||!host.player||length>4096)return 0;auto player=reinterpret_cast<std::uintptr_t>(host.player());if(!player)return 0;
+int GDIA_ACTION_CALL DebugViews(const char* bytes,std::uint32_t length,char* response,std::uint32_t capacity){
+    if(!ready||!host.player||!bytes||length>4096)return 0;std::string input(bytes,length),text;if(!Field(input,"start",text))return 0;
+    char* tail=nullptr;unsigned long parsed=std::strtoul(text.c_str(),&tail,10);if(!tail||*tail||parsed<0x400||parsed>0x6000||(parsed&7))return 0;
+    unsigned start=static_cast<unsigned>(parsed),end=start>0x6000-0x3f8?0x6000:start+0x3f8;
+    auto player=reinterpret_cast<std::uintptr_t>(host.player());if(!player)return 0;
     GameInventoryMemory memory;std::string json="{\"candidates\":[";bool first=true;unsigned reported=0;
-    for(unsigned offset=0x400;offset<=0x6000&&reported<32;offset+=8){
+    for(unsigned offset=start;offset<=end&&reported<32;offset+=8){
         std::uintptr_t sacks=0;unsigned count=0;if(!InventoryVector(memory,player+offset,8,8,sacks,count)||!count)continue;
         bool valid=true;std::uint64_t nodes=0;for(unsigned bag=0;bag<count;++bag){std::uintptr_t sack=0,head=0;std::uint64_t size=0;unsigned char nil=0;
             if(!InventoryRead(memory,sacks+bag*8,sack)||sack<0x10000||!InventoryRead(memory,sack+0x20,head)||
