@@ -52,6 +52,7 @@ try {
         boostSha256 = 'f22143b5528e081123c3c5ed437e92f648fe69748e95fa6e2bd41484e2986cc3'
         detoursVersion = '4.0.1'
         configuration = 'Release|x64'
+        RuntimeLibrary = 'MultiThreaded'
         note = 'Explicit v140 to v143 retarget; no source-code changes or byte-identity claim.'
     }
     $inputs | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$OutputDir/build-inputs.json"
@@ -118,7 +119,7 @@ try {
     try {
         Invoke-Checked cmd.exe @('/d', '/c', 'bootstrap.bat', 'vc143')
         Invoke-Checked './b2.exe' @('toolset=msvc-14.3', 'address-model=64', 'variant=release',
-            'link=static', 'runtime-link=shared', 'threading=multi', 'cxxstd=14',
+            'link=static', 'runtime-link=static', 'threading=multi', 'cxxstd=14',
             '--with-filesystem', '--with-system', '--with-thread', '--with-date_time',
             '--with-chrono', '--with-atomic', '-j2', 'stage')
     }
@@ -130,6 +131,9 @@ try {
     [xml]$xml = Get-Content $project
     $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
     $ns.AddNamespace('m', 'http://schemas.microsoft.com/developer/msbuild/2003')
+    $releaseX64Compile = $xml.SelectSingleNode('//m:ItemDefinitionGroup[contains(@Condition,"Release|x64")]/m:ClCompile', $ns)
+    if (-not $releaseX64Compile) { throw 'Release|x64 compiler settings are missing' }
+    $releaseX64Compile.RuntimeLibrary = 'MultiThreaded'
     # Build copy only: replace developer-machine paths with controlled inputs.
     foreach ($node in @($xml.SelectNodes('//m:IncludePath|//m:LibraryPath', $ns))) { $node.ParentNode.RemoveChild($node) | Out-Null }
     $group = $xml.CreateElement('PropertyGroup', $xml.DocumentElement.NamespaceURI)

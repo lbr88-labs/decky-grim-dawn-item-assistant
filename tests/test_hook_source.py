@@ -13,6 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 INSPECTOR = ROOT / "scripts/verify_hook_artifact.py"
 VERIFIER = ROOT / "scripts/verify-hook-source.sh"
+BUILDER = ROOT / "scripts/build-hook-source.ps1"
 
 
 def pe_fixture(*, machine=0x8664, imported=b"KERNEL32.dll", exports=0):
@@ -36,6 +37,12 @@ def pe_fixture(*, machine=0x8664, imported=b"KERNEL32.dll", exports=0):
 
 
 class HookSourceTests(unittest.TestCase):
+    def test_native_hook_build_uses_a_self_contained_static_msvc_runtime(self):
+        script = BUILDER.read_text()
+        self.assertIn("runtime-link=static", script)
+        self.assertIn("RuntimeLibrary = 'MultiThreaded'", script)
+        self.assertNotIn("runtime-link=shared", script)
+
     def inspect(self, payload, name="ItemAssistantHook_x64.dll"):
         self.assertTrue(INSPECTOR.is_file(), "PE verifier is not implemented")
         with tempfile.TemporaryDirectory(prefix="hook-pe-fixture-") as tmp:
