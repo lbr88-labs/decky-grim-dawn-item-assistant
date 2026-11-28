@@ -1,0 +1,155 @@
+"""Evaluate the active character's bags. Use --sell to vendor confirmed downgrades."""
+import argparse
+from collections import Counter
+from functools import lru_cache
+import json
+import sqlite3
+
+from stash_open import Bridge, IA, LOCAL, backup
+
+
+def catalog(db):
+    @lru_cache(maxsize=None)
+    def lookup(record):
+        return {key: text or number for key, text, number in db.execute(
+            "SELECT s.Stat,s.TextValue,s.val1 FROM DatabaseItem_v2 b "
+            "JOIN DatabaseItemStat_v2 s USING(id_databaseitem) "
+            "WHERE b.baserecord=? COLLATE NOCASE", (record,))}
+    return lookup
+
+
+# These fields describe presentation, price and requirements of a plain armor base.
+BASE_FIELDS = set("""templateName Class FileDescription actorHeight actorRadius armorClassification
+armorFemaleMesh armorMaleMesh attributeScalePercent baseTexture bitmap bumpTexture castsShadows
+characterBaseAttackSpeedTag defensiveProtection dropSound dropSound3D dropSoundWater
+itemClassification itemCostName itemLevel itemNameTag itemStyleTag maxTransparency mesh
+outlineThickness physicsFriction physicsMass scale levelRequirement""".split())
+
+
+def decision(item, worn, profile, lookup):
+    record = item["record"]
+    if item["stack"] != 1 or item["component"] or item["augment"]:
+        return "keep"
+    if record in profile["reserveRecords"] or record in {r[0] for r in worn}:
+        return "keep"
+    base = lookup(record)
+    slot = base.get("Class", "")
+    if not isinstance(slot, str) or not slot.startswith("ArmorProtective_"):
+        return "review"
+    parts = [lookup(item[k]) for k in ("record", "prefix", "suffix") if item[k]]
+    if any(any("pet" in key.lower() or key.startswith(("augmentSkill", "augmentMastery"))
+               or key == "itemSkillName" for key in part) for part in parts):
+        return "keep"
+    if item["prefix"] or item["suffix"] or base.get("itemClassification") != "Common":
+        return "review"
+    armor = base.get("defensiveProtection", 0)
+    if base.keys() - BASE_FIELDS or not armor:
+        return "review"
+    for equipped in worn:
+        other = lookup(equipped[0])
+        if other.get("Class") == slot and other.get("defensiveProtection", 0) > armor * 1.5:
+            return "sell"
+    return "review"
+
+
+def shop(bridge):
+    state = bridge.invoke("merchant.state")
+    if not state["open"]:
+        return None
+    if any(row[0] == state["market"] and 0 <= row[2] < 5
+           for row in bridge.invoke("merchant.nearby")):
+        return state
+    return None
+
+
+def classify(item, worn, profile, lookup, db):
+    verdict = decision(item, worn, profile, lookup)
+    if verdict == "sell":
+        return verdict
+    if not item["record"].startswith("records/items/gear"):
+        return "supplies"
+    if item["record"] in profile["reserveRecords"] or item["component"] or item["augment"]:
+        return "keep"
+    records = [item[k] for k in ("record", "prefix", "suffix") if item[k]]
+    parts = [lookup(record) for record in records]
+    if not all(parts):
+        return "review"
+    if any(any("pet" in key.lower() for key in part) for part in parts):
+        return "build_review"
+    skills = [str(value).lower() for part in parts for key, value in part.items()
+              if key.startswith("augmentSkillName")]
+    if any(path in skill for skill in skills for path in profile["masteryPaths"]):
+        return "build_review"
+    if skills and item["record"] not in {row[0] for row in worn}:
+        stored = db.execute(
+            "SELECT 1 FROM PlayerItem WHERE baserecord=? AND coalesce(PrefixRecord,'')=? "
+            "AND coalesce(SuffixRecord,'')=? AND Mod='' AND IsHardcore=0 LIMIT 1",
+            tuple(item[k] for k in ("record", "prefix", "suffix"))).fetchone()
+        return "compare_stored_rolls" if stored else "future_build_review"
+    return verdict
+
+
+def run(bridge, db, profile, sell):
+    if not bridge.refresh():
+        raise RuntimeError("Load a character to evaluate carried gear")
+    character = bridge.context["characterId"]
+    session = bridge.context["generation"]
+    skills = bridge.invoke("skills.snapshot")["skills"]
+    if not set(profile["requiredMasteryTags"]) <= {s["tag"] for s in skills if s["level"]}:
+        raise RuntimeError("The active character does not match the build profile")
+    lookup = catalog(db)
+    def bags():
+        return bridge.invoke("inventory.snapshot")["items"]
+    worn = bridge.invoke("equipment.records")
+    items = bags()
+    groups = Counter()
+    selected = []
+    for item in items:
+        verdict = classify(item, worn, profile, lookup, db)
+        groups[verdict] += 1
+        if verdict == "sell":
+            selected.append(item)
+    print(json.dumps({"character": character, "build": profile["build"], "items": groups}), flush=True)
+    if not sell or not selected:
+        return
+    if not shop(bridge):
+        raise RuntimeError("The bridge cannot confirm an open merchant trade")
+    backup()
+    sold = iron = 0
+    try:
+        for item in selected:
+            if not bridge.refresh() or (character, session) != (
+                    bridge.context["characterId"], bridge.context["generation"]):
+                raise RuntimeError("Active character or world changed")
+            current = bags()
+            keys = ("record", "prefix", "suffix")
+            matches = [i for i in current if all(i[k] == item[k] for k in keys)]
+            if len(matches) != 1 or any(matches[0][k] != item[k] for k in ("itemId", "fingerprint")):
+                continue
+            if decision(matches[0], bridge.invoke("equipment.records"), profile, lookup) != "sell":
+                continue
+            state = shop(bridge)
+            if not state:
+                raise RuntimeError("Merchant trade could no longer be confirmed")
+            bridge.invoke("merchant.sell_carried", {"market": state["market"], **{k:item[k] for k in keys}})
+            paid = bridge.invoke("merchant.state")["iron"] - state["iron"]
+            if paid <= 0 or any(i["itemId"] == item["itemId"] for i in bags()):
+                raise RuntimeError("Sale outcome uncertain. Batch stopped")
+            sold += 1
+            iron += paid
+    finally:
+        print(json.dumps({"verifiedSales": sold, "iron": iron}), flush=True)
+        if sold and bridge.refresh() and (character, session) == (
+                bridge.context["characterId"], bridge.context["generation"]):
+            sorts = ("inventory.sort_main", "inventory.sort_side", "inventory.sort_second_side")
+            for bag in sorted({i["bag"] for i in items}):
+                if 0 <= bag < len(sorts):
+                    bridge.invoke(sorts[bag])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sell", action="store_true")
+    args = parser.parse_args()
+    with sqlite3.connect(f"file:{IA}/data/userdata.db?mode=ro", uri=True) as db:
+        run(Bridge(), db, json.loads((LOCAL / "stash-profile.json").read_text()), args.sell)
